@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "navy";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-05c88c01.js";
+            window.path_to_searchindex_js = "searchindex-de2fe58e.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-aee9c670.js"></script>
@@ -897,6 +897,13 @@ paths are logical, while physical paths remain operational only.</li>
 </ul>
 <p>Both modes honor C11 and C17 target standards. Define and undefine events are
 validated before they can become argv.</p>
+<p>For <code>thumbv7em-unknown-none-eabi</code>, GCC may report the generic
+<code>arm-none-eabi</code> triple. PARC preserves that reported identity and requires
+the exact Cortex-M4 Thumb base-PCS flags: either <code>-mfloat-abi=soft</code> or
+<code>-mfpu=fpv4-sp-d16 -mfloat-abi=softfp</code>, optionally ending in
+<code>-ffreestanding</code>. The builtin scan seeds the corresponding architecture,
+floating-point, and hosted/freestanding macros. It does not synthesize
+hard-float support or use host system headers implicitly.</p>
 <p><code>ScanLimits</code> may tighten, but never raise, the production ceilings for input
 bytes, include recursion/count, macro work and nesting depth, tokens, generated
 output, external output, and external runtime. Hitting a ceiling is a named
