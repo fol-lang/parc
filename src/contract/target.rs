@@ -62,6 +62,12 @@ pub struct TargetSpecParts {
     pub abi_flags: Vec<NormalizedCompilerArg>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CortexM4FloatMode {
+    Soft,
+    SoftFp,
+}
+
 impl TargetSpec {
     /// Validates explicit target facts, derives the target fingerprint, and
     /// returns an immutable target identity.
@@ -185,6 +191,10 @@ impl TargetSpec {
 
     pub fn abi_flags(&self) -> &[NormalizedCompilerArg] {
         &self.abi_flags
+    }
+
+    pub(crate) fn cortex_m4_gcc_float_mode(&self) -> Option<CortexM4FloatMode> {
+        cortex_m4_gcc_float_mode(&self.compiler, &self.triple, &self.abi_flags)
     }
 
     pub const fn fingerprint(&self) -> TargetFingerprint {
@@ -781,7 +791,12 @@ fn collect_violations(parts: &TargetSpecParts) -> Vec<TargetViolation> {
 
     validate_c_data_model(&parts.c_data_model, &mut violations);
     validate_extension_profile(&parts.extension_profile, &mut violations);
-    validate_compiler_identity(&parts.compiler, &parts.triple, &mut violations);
+    validate_compiler_identity(
+        &parts.compiler,
+        &parts.triple,
+        &parts.abi_flags,
+        &mut violations,
+    );
 
     if let Some(sysroot) = &parts.sysroot {
         if let Err(error) = validate_logical_path("sysroot logical path", &sysroot.logical_path) {
@@ -1373,6 +1388,7 @@ fn validate_extension_profile(profile: &ExtensionProfile, violations: &mut Vec<T
 fn validate_compiler_identity(
     compiler: &CompilerIdentity,
     requested_target: &str,
+    abi_flags: &[NormalizedCompilerArg],
     violations: &mut Vec<TargetViolation>,
 ) {
     if let Err(error) =
@@ -1396,11 +1412,55 @@ fn validate_compiler_identity(
             detail: error.to_string(),
         });
     }
-    if !compiler_reported_target_matches(compiler.reported_target(), requested_target) {
+    if !compiler_matches_target(compiler, requested_target, abi_flags) {
         violations.push(TargetViolation::CompilerReportedTargetMismatch {
             reported: compiler.reported_target().to_owned(),
             requested: requested_target.to_owned(),
         });
+    }
+}
+
+fn compiler_matches_target(
+    compiler: &CompilerIdentity,
+    requested_target: &str,
+    abi_flags: &[NormalizedCompilerArg],
+) -> bool {
+    compiler_reported_target_matches(compiler.reported_target(), requested_target)
+        || cortex_m4_gcc_float_mode(compiler, requested_target, abi_flags).is_some()
+}
+
+fn cortex_m4_gcc_float_mode(
+    compiler: &CompilerIdentity,
+    requested_target: &str,
+    abi_flags: &[NormalizedCompilerArg],
+) -> Option<CortexM4FloatMode> {
+    if compiler.family() != CompilerFamily::Gcc
+        || compiler.reported_target() != "arm-none-eabi"
+        || requested_target != "thumbv7em-unknown-none-eabi"
+    {
+        return None;
+    }
+    let abi_flags = match abi_flags.split_last() {
+        Some((last, remaining)) if last.as_str() == "-ffreestanding" => remaining,
+        _ => abi_flags,
+    };
+    let matches = |flags: &[&str]| {
+        abi_flags
+            .iter()
+            .map(NormalizedCompilerArg::as_str)
+            .eq(flags.iter().copied())
+    };
+    if matches(&["-mcpu=cortex-m4", "-mthumb", "-mfloat-abi=soft"]) {
+        Some(CortexM4FloatMode::Soft)
+    } else if matches(&[
+        "-mcpu=cortex-m4",
+        "-mthumb",
+        "-mfpu=fpv4-sp-d16",
+        "-mfloat-abi=softfp",
+    ]) {
+        Some(CortexM4FloatMode::SoftFp)
+    } else {
+        None
     }
 }
 
@@ -2078,6 +2138,71 @@ mod tests {
             let mut parts = lp64_parts();
             parts.compiler = compiler(reported);
             let error = TargetSpec::try_new(parts).expect_err("unknown target mismatch");
+            assert!(error.violations().iter().any(|violation| matches!(
+                violation,
+                TargetViolation::CompilerReportedTargetMismatch { .. }
+            )));
+        }
+    }
+
+    #[test]
+    fn arm_gcc_generic_report_requires_an_exact_cortex_m4_base_pcs_profile() {
+        let mut parts = lp64_parts();
+        parts.triple = "thumbv7em-unknown-none-eabi".into();
+        parts.architecture = Architecture::Arm;
+        parts.operating_system = OperatingSystem::None;
+        parts.environment = Environment::Eabi;
+        parts.pointer_width = 32;
+        parts.c_data_model.class = CDataModelClass::ILP32;
+        parts.c_data_model.char_signedness = CharSignedness::Unsigned;
+        parts.c_data_model.long_layout = scalar(32, 32);
+        parts.c_data_model.pointer_layout = scalar(32, 32);
+        parts.c_data_model.int128_layout = None;
+        parts.c_data_model.long_double_layout = parts.c_data_model.double_layout.clone();
+        parts.c_data_model.wchar_layout = integer(32, 32, Signedness::Unsigned);
+        parts.c_data_model.size_t_layout = integer(32, 32, Signedness::Unsigned);
+        parts.c_data_model.ptrdiff_t_layout = integer(32, 32, Signedness::Signed);
+        parts.compiler = compiler("arm-none-eabi");
+        let args = |values: &[&str]| {
+            values
+                .iter()
+                .map(|flag| NormalizedCompilerArg::try_new(*flag).unwrap())
+                .collect::<Vec<_>>()
+        };
+        let soft = ["-mcpu=cortex-m4", "-mthumb", "-mfloat-abi=soft"];
+        let softfp = [
+            "-mcpu=cortex-m4",
+            "-mthumb",
+            "-mfpu=fpv4-sp-d16",
+            "-mfloat-abi=softfp",
+        ];
+        let mut approved = Vec::new();
+        for flags in [soft.as_slice(), softfp.as_slice()] {
+            parts.abi_flags = args(flags);
+            let target = TargetSpec::try_new(parts.clone()).unwrap();
+            assert_eq!(target.compiler().reported_target(), "arm-none-eabi");
+            assert_eq!(target.triple(), "thumbv7em-unknown-none-eabi");
+            approved.push(target.fingerprint());
+        }
+        assert_ne!(approved[0], approved[1]);
+        for flags in [
+            &[][..],
+            &["-mcpu=cortex-m7", "-mthumb", "-mfloat-abi=soft"],
+            &[
+                "-mcpu=cortex-m4",
+                "-mthumb",
+                "-mfpu=fpv4-sp-d16",
+                "-mfloat-abi=hard",
+            ],
+            &[
+                "-mcpu=cortex-m4",
+                "-mthumb",
+                "-mfloat-abi=soft",
+                "-mbig-endian",
+            ],
+        ] {
+            parts.abi_flags = args(flags);
+            let error = TargetSpec::try_new(parts.clone()).unwrap_err();
             assert!(error.violations().iter().any(|violation| matches!(
                 violation,
                 TargetViolation::CompilerReportedTargetMismatch { .. }

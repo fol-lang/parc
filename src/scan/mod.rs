@@ -1262,6 +1262,55 @@ fn define_builtin_target_macros(
             define(table, "__MACH__", "1");
         }
         OperatingSystem::Windows => define(table, "_WIN32", "1"),
+        OperatingSystem::None if target.cortex_m4_gcc_float_mode().is_some() => {
+            for (name, value) in [
+                ("__ELF__", "1"),
+                ("__ARMEL__", "1"),
+                ("__ARM_EABI__", "1"),
+                ("__ARM_PCS", "1"),
+                ("__ARM_ARCH", "7"),
+                ("__ARM_ARCH_7EM__", "1"),
+                ("__ARM_ARCH_PROFILE", "77"),
+                ("__thumb__", "1"),
+                ("__thumb2__", "1"),
+                ("__ARM_FEATURE_CLZ", "1"),
+                ("__ARM_FEATURE_DSP", "1"),
+                ("__ARM_FEATURE_IDIV", "1"),
+                ("__ARM_FEATURE_LDREX", "7"),
+                ("__ARM_FEATURE_QBIT", "1"),
+                ("__ARM_FEATURE_SAT", "1"),
+                ("__ARM_FEATURE_SIMD32", "1"),
+                ("__ARM_FEATURE_UNALIGNED", "1"),
+                ("__VFP_FP__", "1"),
+            ] {
+                define(table, name, value);
+            }
+            let model = target.c_data_model();
+            for (name, bits) in [
+                ("__SIZEOF_SHORT__", model.short_layout.storage_bits),
+                ("__SIZEOF_LONG_LONG__", model.long_long_layout.storage_bits),
+                ("__SIZEOF_FLOAT__", model.float_layout.scalar.storage_bits),
+                ("__SIZEOF_DOUBLE__", model.double_layout.scalar.storage_bits),
+                (
+                    "__SIZEOF_LONG_DOUBLE__",
+                    model.long_double_layout.scalar.storage_bits,
+                ),
+            ] {
+                define(table, name, &(bits / model.char_bit).to_string());
+            }
+            let hosted = !target
+                .abi_flags()
+                .iter()
+                .any(|arg| arg.as_str() == "-ffreestanding");
+            define(table, "__STDC_HOSTED__", if hosted { "1" } else { "0" });
+            match target.cortex_m4_gcc_float_mode().unwrap() {
+                CortexM4FloatMode::Soft => define(table, "__SOFTFP__", "1"),
+                CortexM4FloatMode::SoftFp => {
+                    define(table, "__ARM_FP", "4");
+                    define(table, "__ARM_FEATURE_FMA", "1");
+                }
+            }
+        }
         operating_system => {
             return Err(ScanError::UnsupportedBuiltinTarget(format!(
                 "operating system {operating_system:?}"

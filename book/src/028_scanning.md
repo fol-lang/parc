@@ -43,6 +43,14 @@ starts from `env_clear()`.
 Both modes honor C11 and C17 target standards. Define and undefine events are
 validated before they can become argv.
 
+For `thumbv7em-unknown-none-eabi`, GCC may report the generic
+`arm-none-eabi` triple. PARC preserves that reported identity and requires
+the exact Cortex-M4 Thumb base-PCS flags: either `-mfloat-abi=soft` or
+`-mfpu=fpv4-sp-d16 -mfloat-abi=softfp`, optionally ending in
+`-ffreestanding`. The builtin scan seeds the corresponding architecture,
+floating-point, and hosted/freestanding macros. It does not synthesize
+hard-float support or use host system headers implicitly.
+
 `ScanLimits` may tighten, but never raise, the production ceilings for input
 bytes, include recursion/count, macro work and nesting depth, tokens, generated
 output, external output, and external runtime. Hitting a ceiling is a named

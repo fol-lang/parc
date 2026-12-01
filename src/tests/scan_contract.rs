@@ -1728,6 +1728,18 @@ fn seeded_parser_preprocessor_boundary_corpus_is_panic_free_and_deterministic() 
 #[cfg(unix)]
 #[test]
 fn external_failures_and_all_execution_ceilings_return_bounded_rejected_artifacts() {
+    let sleep_bin = std::env::var_os("PATH")
+        .and_then(|paths| {
+            std::env::split_paths(&paths)
+                .map(|dir| dir.join("sleep"))
+                .find(|candidate| candidate.is_file())
+        })
+        .unwrap_or_else(|| PathBuf::from("/bin/sleep"));
+    let timeout_script = format!("#!/bin/sh\n{} 5\n", sleep_bin.display());
+    let descendant_script = format!(
+        "#!/bin/sh\n({} 5) &\nprintf 'int held_pipe;\\n'\nexit 0\n",
+        sleep_bin.display()
+    );
     let cases = [
         (
             "external-nonzero",
@@ -1745,7 +1757,7 @@ fn external_failures_and_all_execution_ceilings_return_bounded_rejected_artifact
         ),
         (
             "external-timeout",
-            "#!/bin/sh\n/bin/sleep 5\n",
+            timeout_script.as_str(),
             "PARC-E2210",
             Duration::from_millis(40),
             1_024,
@@ -1759,7 +1771,7 @@ fn external_failures_and_all_execution_ceilings_return_bounded_rejected_artifact
         ),
         (
             "external-descendant-pipe",
-            "#!/bin/sh\n(/bin/sleep 5) &\nprintf 'int held_pipe;\\n'\nexit 0\n",
+            descendant_script.as_str(),
             "PARC-E2212",
             Duration::from_secs(1),
             1_024,
@@ -1801,9 +1813,19 @@ fn external_identity_records_exact_tool_arguments_sysroot_environment_and_inputs
     std::fs::create_dir_all(&include).expect("include directory");
     let sysroot = fixture.root.join("sysroot");
     std::fs::create_dir_all(&sysroot).expect("sysroot directory");
+    let cat_bin = std::env::var_os("PATH")
+        .and_then(|paths| {
+            std::env::split_paths(&paths)
+                .map(|dir| dir.join("cat"))
+                .find(|candidate| candidate.is_file())
+        })
+        .unwrap_or_else(|| PathBuf::from("/bin/cat"));
     let script = fixture.write(
         "tool.sh",
-        "#!/bin/sh\nfor argument do last=$argument; done\n/bin/cat \"$last\"\n",
+        &format!(
+            "#!/bin/sh\nfor argument do last=$argument; done\n{} \"$last\"\n",
+            cat_bin.display()
+        ),
     );
     make_executable(&script);
     std::env::set_var(CAPTURED, "captured-value");
