@@ -26,7 +26,6 @@ categories = [ "parser-implementations" ]
 name = "parc"
 
 [dependencies]
-blake3 = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "=1.0.145", features = ["raw_value"] }
 

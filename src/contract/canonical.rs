@@ -1,6 +1,6 @@
 use std::io::{self, Read};
 
-use blake3::Hasher;
+use crate::blake3::Hasher;
 
 pub(crate) struct CanonicalHasher {
     hasher: Hasher,

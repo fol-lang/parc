@@ -22,9 +22,11 @@
 
 #![allow(deprecated)]
 #![allow(ellipsis_inclusive_range_patterns)]
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 
 pub mod ast;
+#[allow(unsafe_code)]
+pub mod blake3;
 pub mod contract;
 pub mod driver;
 mod extract;
