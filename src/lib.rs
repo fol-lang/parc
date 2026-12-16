@@ -40,6 +40,7 @@ mod astutil;
 mod env;
 mod parser;
 mod strings;
+mod unicode;
 
 #[cfg(test)]
 mod tests;

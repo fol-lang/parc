@@ -1,7 +1,6 @@
 use std::{fmt, str::FromStr};
 
 use serde::{de::Error as _, Deserialize, Deserializer, Serialize, Serializer};
-use unicode_normalization::UnicodeNormalization;
 
 use super::{
     canonical::{push_field, CanonicalHasher},
@@ -199,7 +198,7 @@ impl ChildRole {
 }
 
 pub fn normalize_identifier(name: &str) -> Result<String, IdError> {
-    let normalized: String = name.nfc().collect();
+    let normalized = crate::unicode::nfc(name);
     if normalized.is_empty() {
         Err(IdError::EmptyName)
     } else {
@@ -223,7 +222,7 @@ pub fn normalize_logical_path(path: &str) -> Result<String, IdError> {
     if components.is_empty() || components[0].contains(':') {
         return Err(IdError::InvalidLogicalPath);
     }
-    Ok(components.join("/").nfc().collect())
+    Ok(crate::unicode::nfc(&components.join("/")))
 }
 
 impl FileId {

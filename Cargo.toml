@@ -29,7 +29,6 @@ name = "parc"
 blake3 = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "=1.0.145", features = ["raw_value"] }
-unicode-normalization = "0.1"
 
 [features]
 # These switches select repository test harnesses. They are not consumer

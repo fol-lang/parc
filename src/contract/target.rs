@@ -9,7 +9,6 @@
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
-use unicode_normalization::UnicodeNormalization;
 
 use super::fingerprint::{ContentFingerprint, TargetFingerprint};
 use super::types::Signedness;
@@ -1831,7 +1830,7 @@ fn validate_nfc_nonempty(field: &'static str, value: &str) -> Result<(), TargetV
     if value.is_empty() {
         return Err(TargetValueError::Empty { field });
     }
-    if value.nfc().collect::<String>() != value {
+    if crate::unicode::nfc(value) != value {
         return Err(TargetValueError::NotNfc { field });
     }
     Ok(())
