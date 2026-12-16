@@ -1,8 +1,7 @@
 //! Proof wrapper for a complete, supported declaration closure.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-
-use thiserror::Error;
+use std::fmt;
 
 use super::{
     ArrayBound, AttributeDisposition, CType, CTypeKind, CallingConvention, Completeness,
@@ -71,29 +70,77 @@ impl CompleteSourcePackage {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CompletionBlocker {
-    #[error("source package is partial or rejected")]
-    PackageIncomplete { reasons: Vec<CompletenessReason> },
-    #[error("selected or transitive declaration {id} is missing")]
-    MissingDeclaration { id: DeclarationId },
-    #[error("declaration {id} is not fully supported at {path}: {reason}")]
+    PackageIncomplete {
+        reasons: Vec<CompletenessReason>,
+    },
+    MissingDeclaration {
+        id: DeclarationId,
+    },
     Unsupported {
         id: DeclarationId,
         path: String,
         reason: String,
     },
-    #[error("record declaration {id} is incomplete but a complete definition is required")]
-    IncompleteRecord { id: DeclarationId },
-    #[error("opaque selection root {id} is not a record declaration")]
-    OpaqueRootIsNotRecord { id: DeclarationId },
+    IncompleteRecord {
+        id: DeclarationId,
+    },
+    OpaqueRootIsNotRecord {
+        id: DeclarationId,
+    },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Error)]
-#[error("selected source closure has {count} blocker(s)", count = .blockers.len())]
+impl fmt::Display for CompletionBlocker {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::PackageIncomplete { .. } => {
+                formatter.write_str("source package is partial or rejected")
+            }
+            Self::MissingDeclaration { id } => {
+                write!(
+                    formatter,
+                    "selected or transitive declaration {id} is missing"
+                )
+            }
+            Self::Unsupported { id, path, reason } => {
+                write!(
+                    formatter,
+                    "declaration {id} is not fully supported at {path}: {reason}"
+                )
+            }
+            Self::IncompleteRecord { id } => write!(
+                formatter,
+                "record declaration {id} is incomplete but a complete definition is required"
+            ),
+            Self::OpaqueRootIsNotRecord { id } => {
+                write!(
+                    formatter,
+                    "opaque selection root {id} is not a record declaration"
+                )
+            }
+        }
+    }
+}
+
+impl std::error::Error for CompletionBlocker {}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IncompleteSource {
     blockers: Vec<CompletionBlocker>,
 }
+
+impl fmt::Display for IncompleteSource {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "selected source closure has {count} blocker(s)",
+            count = self.blockers.len()
+        )
+    }
+}
+
+impl std::error::Error for IncompleteSource {}
 
 impl IncompleteSource {
     pub fn blockers(&self) -> &[CompletionBlocker] {

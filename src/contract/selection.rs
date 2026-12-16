@@ -1,6 +1,5 @@
 use std::collections::BTreeSet;
-
-use thiserror::Error;
+use std::fmt;
 
 use super::DeclarationId;
 
@@ -11,13 +10,24 @@ pub enum Selection {
     OpaqueOnly(Vec<DeclarationId>),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SelectionError {
-    #[error("selection must contain at least one declaration")]
     Empty,
-    #[error("selection contains duplicate declaration {0}")]
     Duplicate(DeclarationId),
 }
+
+impl fmt::Display for SelectionError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Empty => formatter.write_str("selection must contain at least one declaration"),
+            Self::Duplicate(id) => {
+                write!(formatter, "selection contains duplicate declaration {id}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for SelectionError {}
 
 impl Selection {
     pub const fn all_supported() -> Self {

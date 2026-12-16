@@ -9,7 +9,6 @@
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
-use thiserror::Error;
 use unicode_normalization::UnicodeNormalization;
 
 use super::fingerprint::{ContentFingerprint, TargetFingerprint};
@@ -603,115 +602,248 @@ pub enum SignedIntegerRepresentation {
 }
 
 /// Failure while constructing one normalized target value.
-#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TargetValueError {
-    #[error("{field} must not be empty")]
-    Empty { field: &'static str },
-    #[error("{field} must be NFC-normalized")]
-    NotNfc { field: &'static str },
-    #[error("{field} must not have leading or trailing whitespace")]
-    SurroundingWhitespace { field: &'static str },
-    #[error("{field} contains a control or NUL character at byte {index}")]
-    ControlCharacter { field: &'static str, index: usize },
-    #[error("{field} contains invalid character {character:?} at byte {index}")]
+    Empty {
+        field: &'static str,
+    },
+    NotNfc {
+        field: &'static str,
+    },
+    SurroundingWhitespace {
+        field: &'static str,
+    },
+    ControlCharacter {
+        field: &'static str,
+        index: usize,
+    },
     InvalidCharacter {
         field: &'static str,
         character: char,
         index: usize,
     },
-    #[error("{field} must be a relative logical path")]
-    AbsolutePath { field: &'static str },
-    #[error("{field} contains forbidden path component {component:?}")]
+    AbsolutePath {
+        field: &'static str,
+    },
     ForbiddenPathComponent {
         field: &'static str,
         component: String,
     },
 }
 
+impl fmt::Display for TargetValueError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Empty { field } => write!(formatter, "{field} must not be empty"),
+            Self::NotNfc { field } => write!(formatter, "{field} must be NFC-normalized"),
+            Self::SurroundingWhitespace { field } => {
+                write!(
+                    formatter,
+                    "{field} must not have leading or trailing whitespace"
+                )
+            }
+            Self::ControlCharacter { field, index } => {
+                write!(
+                    formatter,
+                    "{field} contains a control or NUL character at byte {index}"
+                )
+            }
+            Self::InvalidCharacter {
+                field,
+                character,
+                index,
+            } => write!(
+                formatter,
+                "{field} contains invalid character {character:?} at byte {index}"
+            ),
+            Self::AbsolutePath { field } => {
+                write!(formatter, "{field} must be a relative logical path")
+            }
+            Self::ForbiddenPathComponent { field, component } => {
+                write!(
+                    formatter,
+                    "{field} contains forbidden path component {component:?}"
+                )
+            }
+        }
+    }
+}
+
+impl std::error::Error for TargetValueError {}
+
 /// One independently reportable target invariant failure.
-#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TargetViolation {
-    #[error("invalid target triple: {detail}")]
-    InvalidTriple { detail: String },
-    #[error("target triple architecture component {component:?} does not match {declared:?}")]
+    InvalidTriple {
+        detail: String,
+    },
     TripleArchitectureMismatch {
         component: String,
         declared: Architecture,
     },
-    #[error("target triple vendor component {component:?} does not match {declared:?}")]
-    TripleVendorMismatch { component: String, declared: String },
-    #[error("target triple OS component {component:?} does not match {declared:?}")]
+    TripleVendorMismatch {
+        component: String,
+        declared: String,
+    },
     TripleOperatingSystemMismatch {
         component: String,
         declared: OperatingSystem,
     },
-    #[error("target triple environment component {component:?} does not match {declared:?}")]
     TripleEnvironmentMismatch {
         component: String,
         declared: Environment,
     },
-    #[error(
-        "target triple architecture component {component:?} implies {implied:?} endian, not {declared:?}"
-    )]
     TripleEndianMismatch {
         component: String,
         implied: Endian,
         declared: Endian,
     },
-    #[error(
-        "target triple architecture component {component:?} implies {implied}-bit pointers, not {declared}"
-    )]
     TriplePointerWidthMismatch {
         component: String,
         implied: u16,
         declared: u16,
     },
-    #[error(
-        "target pointer width {pointer_width} does not match C pointer storage width {storage_bits}"
-    )]
     PointerWidthMismatch {
         pointer_width: u16,
         storage_bits: u16,
     },
-    #[error("invalid {field} layout: {detail}")]
-    InvalidLayout { field: &'static str, detail: String },
-    #[error("C data-model class {class:?} requires {field}={expected}, found {actual}")]
+    InvalidLayout {
+        field: &'static str,
+        detail: String,
+    },
     DataModelClassMismatch {
         class: CDataModelClass,
         field: &'static str,
         expected: u16,
         actual: u16,
     },
-    #[error("invalid C data-model fact {field}: {detail}")]
-    InvalidDataModelFact { field: &'static str, detail: String },
-    #[error("floating layout {field} with format {format:?}: {detail}")]
+    InvalidDataModelFact {
+        field: &'static str,
+        detail: String,
+    },
     FloatingFormatMismatch {
         field: &'static str,
         format: FloatingFormat,
         detail: String,
     },
-    #[error("unsupported target combination: {detail}")]
-    UnsupportedTargetCombination { detail: String },
-    #[error("invalid extension profile: {detail}")]
-    InvalidExtensionProfile { detail: String },
-    #[error("invalid compiler identity field {field}: {detail}")]
-    InvalidCompilerIdentity { field: &'static str, detail: String },
-    #[error("compiler reported target {reported:?} does not match requested target {requested:?}")]
-    CompilerReportedTargetMismatch { reported: String, requested: String },
-    #[error("invalid sysroot identity: {detail}")]
-    InvalidSysrootIdentity { detail: String },
-    #[error("invalid ABI compiler argument at index {index}: {detail}")]
-    InvalidAbiFlag { index: usize, detail: String },
-    #[error("target fingerprint mismatch: stored {stored}, recomputed {recomputed}")]
-    TargetFingerprintMismatch { stored: String, recomputed: String },
+    UnsupportedTargetCombination {
+        detail: String,
+    },
+    InvalidExtensionProfile {
+        detail: String,
+    },
+    InvalidCompilerIdentity {
+        field: &'static str,
+        detail: String,
+    },
+    CompilerReportedTargetMismatch {
+        reported: String,
+        requested: String,
+    },
+    InvalidSysrootIdentity {
+        detail: String,
+    },
+    InvalidAbiFlag {
+        index: usize,
+        detail: String,
+    },
+    TargetFingerprintMismatch {
+        stored: String,
+        recomputed: String,
+    },
 }
 
+impl fmt::Display for TargetViolation {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidTriple { detail } => write!(formatter, "invalid target triple: {detail}"),
+            Self::TripleArchitectureMismatch { component, declared } => write!(
+                formatter,
+                "target triple architecture component {component:?} does not match {declared:?}"
+            ),
+            Self::TripleVendorMismatch { component, declared } => write!(
+                formatter,
+                "target triple vendor component {component:?} does not match {declared:?}"
+            ),
+            Self::TripleOperatingSystemMismatch { component, declared } => write!(
+                formatter,
+                "target triple OS component {component:?} does not match {declared:?}"
+            ),
+            Self::TripleEnvironmentMismatch { component, declared } => write!(
+                formatter,
+                "target triple environment component {component:?} does not match {declared:?}"
+            ),
+            Self::TripleEndianMismatch { component, implied, declared } => write!(
+                formatter,
+                "target triple architecture component {component:?} implies {implied:?} endian, not {declared:?}"
+            ),
+            Self::TriplePointerWidthMismatch { component, implied, declared } => write!(
+                formatter,
+                "target triple architecture component {component:?} implies {implied}-bit pointers, not {declared}"
+            ),
+            Self::PointerWidthMismatch { pointer_width, storage_bits } => write!(
+                formatter,
+                "target pointer width {pointer_width} does not match C pointer storage width {storage_bits}"
+            ),
+            Self::InvalidLayout { field, detail } => {
+                write!(formatter, "invalid {field} layout: {detail}")
+            }
+            Self::DataModelClassMismatch { class, field, expected, actual } => write!(
+                formatter,
+                "C data-model class {class:?} requires {field}={expected}, found {actual}"
+            ),
+            Self::InvalidDataModelFact { field, detail } => {
+                write!(formatter, "invalid C data-model fact {field}: {detail}")
+            }
+            Self::FloatingFormatMismatch { field, format, detail } => {
+                write!(formatter, "floating layout {field} with format {format:?}: {detail}")
+            }
+            Self::UnsupportedTargetCombination { detail } => {
+                write!(formatter, "unsupported target combination: {detail}")
+            }
+            Self::InvalidExtensionProfile { detail } => {
+                write!(formatter, "invalid extension profile: {detail}")
+            }
+            Self::InvalidCompilerIdentity { field, detail } => {
+                write!(formatter, "invalid compiler identity field {field}: {detail}")
+            }
+            Self::CompilerReportedTargetMismatch { reported, requested } => write!(
+                formatter,
+                "compiler reported target {reported:?} does not match requested target {requested:?}"
+            ),
+            Self::InvalidSysrootIdentity { detail } => {
+                write!(formatter, "invalid sysroot identity: {detail}")
+            }
+            Self::InvalidAbiFlag { index, detail } => {
+                write!(formatter, "invalid ABI compiler argument at index {index}: {detail}")
+            }
+            Self::TargetFingerprintMismatch { stored, recomputed } => write!(
+                formatter,
+                "target fingerprint mismatch: stored {stored}, recomputed {recomputed}"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for TargetViolation {}
+
 /// Aggregated target validation failure.
-#[derive(Debug, Clone, PartialEq, Eq, Error)]
-#[error("target specification has {count} violation(s)", count = .violations.len())]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TargetValidationError {
     violations: Vec<TargetViolation>,
 }
+
+impl fmt::Display for TargetValidationError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "target specification has {count} violation(s)",
+            count = self.violations.len()
+        )
+    }
+}
+
+impl std::error::Error for TargetValidationError {}
 
 impl TargetValidationError {
     fn new(violations: Vec<TargetViolation>) -> Self {

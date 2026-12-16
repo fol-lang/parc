@@ -1,9 +1,10 @@
+use std::fmt;
+
 use super::{
     validate::{validate_source_package, ValidationLimits},
     Completeness, ContractViolation, EffectiveSourceInputs, SchemaHeader, SourceDeclaration,
     SourceDiagnostic, SourceFile, SourceFingerprint, SourceMacro, TargetFingerprint, TargetSpec,
 };
-use thiserror::Error;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourcePackage {
@@ -32,12 +33,34 @@ pub struct SourcePackageInput {
     pub completeness: Completeness,
 }
 
-#[derive(Debug, Error)]
+#[derive(Debug)]
 pub enum SourcePackageBuildError {
-    #[error("source package has {count} contract violation(s)", count = .violations.len())]
     Contract { violations: Vec<ContractViolation> },
-    #[error("could not canonicalize source package: {0}")]
-    Canonical(#[source] serde_json::Error),
+    Canonical(serde_json::Error),
+}
+
+impl fmt::Display for SourcePackageBuildError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Contract { violations } => write!(
+                formatter,
+                "source package has {count} contract violation(s)",
+                count = violations.len()
+            ),
+            Self::Canonical(error) => {
+                write!(formatter, "could not canonicalize source package: {error}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for SourcePackageBuildError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Canonical(error) => Some(error),
+            _ => None,
+        }
+    }
 }
 
 impl SourcePackageBuildError {

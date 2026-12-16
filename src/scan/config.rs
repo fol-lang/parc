@@ -1,10 +1,9 @@
 //! Explicit, target-checked configuration for source scanning.
 
 use std::collections::BTreeSet;
+use std::fmt;
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
-
-use thiserror::Error;
 
 use crate::contract::{
     normalize_logical_path, ContentFingerprint, DefineEvent, ExtensionFamily, LanguageStandard,
@@ -84,27 +83,57 @@ impl Default for ScanLimits {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PathMappingError {
-    #[error("path mapping requires at least one physical-to-logical root")]
     Empty,
-    #[error("physical root must be absolute and contain no parent traversal: {0}")]
     InvalidPhysicalRoot(String),
-    #[error("logical path is not canonical: {0}")]
     InvalidLogicalPath(String),
-    #[error("logical mapping root is duplicated: {0}")]
     DuplicateLogicalRoot(String),
-    #[error("physical mapping root is duplicated after canonicalization: {0}")]
     DuplicatePhysicalRoot(String),
-    #[error("path mapping rules overlap and could produce ambiguous identities: {0} and {1}")]
     AmbiguousRules(String, String),
-    #[error("path is outside every configured mapping root: {0}")]
     UnmappedPath(String),
-    #[error("could not canonicalize physical path {path}: {message}")]
     Canonicalize { path: String, message: String },
-    #[error("physical path is not valid UTF-8: {0}")]
     NonUtf8Path(String),
 }
+
+impl fmt::Display for PathMappingError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Empty => {
+                formatter.write_str("path mapping requires at least one physical-to-logical root")
+            }
+            Self::InvalidPhysicalRoot(root) => write!(
+                formatter,
+                "physical root must be absolute and contain no parent traversal: {root}"
+            ),
+            Self::InvalidLogicalPath(path) => {
+                write!(formatter, "logical path is not canonical: {path}")
+            }
+            Self::DuplicateLogicalRoot(root) => {
+                write!(formatter, "logical mapping root is duplicated: {root}")
+            }
+            Self::DuplicatePhysicalRoot(root) => write!(
+                formatter,
+                "physical mapping root is duplicated after canonicalization: {root}"
+            ),
+            Self::AmbiguousRules(first, second) => write!(
+                formatter,
+                "path mapping rules overlap and could produce ambiguous identities: {first} and {second}"
+            ),
+            Self::UnmappedPath(path) => {
+                write!(formatter, "path is outside every configured mapping root: {path}")
+            }
+            Self::Canonicalize { path, message } => {
+                write!(formatter, "could not canonicalize physical path {path}: {message}")
+            }
+            Self::NonUtf8Path(path) => {
+                write!(formatter, "physical path is not valid UTF-8: {path}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for PathMappingError {}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PathMappingRule {
@@ -335,38 +364,83 @@ pub enum PreprocessorMode {
     External { executable: PathBuf },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ScanConfigError {
-    #[error("captured environment variable names must be uppercase ASCII identifiers")]
     InvalidEnvironmentVariable,
-    #[error("PARC currently supports only C11 and C17 scanning")]
     UnsupportedLanguageStandard,
-    #[error("PARC currently supports strict, GNU, or Clang C extension profiles")]
     UnsupportedExtensionFamily,
-    #[error("invalid preprocessor macro name: {0}")]
     InvalidDefineName(String),
-    #[error("macro {name} has a value containing a NUL or line break")]
-    InvalidDefineValue { name: String },
-    #[error("{role} path must be an absolute {expected}: {path}")]
+    InvalidDefineValue {
+        name: String,
+    },
     InvalidOperationalPath {
         role: &'static str,
         expected: &'static str,
         path: String,
     },
-    #[error("an operational sysroot is valid only for an external preprocessor whose target declares a sysroot")]
     InvalidOperationalSysroot,
-    #[error("scanning accepts exactly one entry header; multiple translation units must be scanned independently")]
     MultipleEntryHeaders,
-    #[error("unsupported target visibility argument: {0}")]
     UnsupportedVisibilityArgument(String),
-    #[error("mapped source path collides with the reserved generated path: {0}")]
     GeneratedPathCollision(String),
-    #[error(
-        "every scan resource limit must be nonzero and no greater than the production ceiling"
-    )]
     InvalidLimits,
-    #[error(transparent)]
-    PathMapping(#[from] PathMappingError),
+    PathMapping(PathMappingError),
+}
+
+impl fmt::Display for ScanConfigError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidEnvironmentVariable => formatter.write_str(
+                "captured environment variable names must be uppercase ASCII identifiers",
+            ),
+            Self::UnsupportedLanguageStandard => {
+                formatter.write_str("PARC currently supports only C11 and C17 scanning")
+            }
+            Self::UnsupportedExtensionFamily => formatter.write_str(
+                "PARC currently supports strict, GNU, or Clang C extension profiles",
+            ),
+            Self::InvalidDefineName(name) => {
+                write!(formatter, "invalid preprocessor macro name: {name}")
+            }
+            Self::InvalidDefineValue { name } => {
+                write!(formatter, "macro {name} has a value containing a NUL or line break")
+            }
+            Self::InvalidOperationalPath { role, expected, path } => {
+                write!(formatter, "{role} path must be an absolute {expected}: {path}")
+            }
+            Self::InvalidOperationalSysroot => formatter.write_str(
+                "an operational sysroot is valid only for an external preprocessor whose target declares a sysroot",
+            ),
+            Self::MultipleEntryHeaders => formatter.write_str(
+                "scanning accepts exactly one entry header; multiple translation units must be scanned independently",
+            ),
+            Self::UnsupportedVisibilityArgument(argument) => {
+                write!(formatter, "unsupported target visibility argument: {argument}")
+            }
+            Self::GeneratedPathCollision(path) => write!(
+                formatter,
+                "mapped source path collides with the reserved generated path: {path}"
+            ),
+            Self::InvalidLimits => formatter.write_str(
+                "every scan resource limit must be nonzero and no greater than the production ceiling",
+            ),
+            Self::PathMapping(error) => fmt::Display::fmt(error, formatter),
+        }
+    }
+}
+
+impl std::error::Error for ScanConfigError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::PathMapping(error) => std::error::Error::source(error),
+            _ => None,
+        }
+    }
+}
+
+impl From<PathMappingError> for ScanConfigError {
+    fn from(source: PathMappingError) -> Self {
+        Self::PathMapping(source)
+    }
 }
 
 /// Configuration for a canonical source scan. There is intentionally no

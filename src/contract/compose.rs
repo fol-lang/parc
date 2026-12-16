@@ -1,8 +1,7 @@
 //! Checked projection and composition of immutable source packages.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-
-use thiserror::Error;
+use std::fmt;
 
 use super::{
     CType, CTypeKind, Completeness, CompletenessReason, DeclarationId, DeclarationIdentity,
@@ -12,24 +11,71 @@ use super::{
 };
 
 /// A checked retain or merge operation could not preserve schema-v2 meaning.
-#[derive(Debug, Error)]
+#[derive(Debug)]
 pub enum ComposeError {
-    #[error("selected or transitive declaration {id} is missing")]
     MissingDeclaration { id: DeclarationId },
-    #[error("opaque selection root {id} is not a record declaration")]
     OpaqueRootIsNotRecord { id: DeclarationId },
-    #[error("source packages have incompatible targets")]
     IncompatibleTarget,
-    #[error("source packages have incompatible effective input field {field}")]
     IncompatibleSourceInputs { field: &'static str },
-    #[error("source file {id} has conflicting definitions")]
     ConflictingFile { id: FileId },
-    #[error("declaration {id} has conflicting definitions")]
     ConflictingDeclaration { id: DeclarationId },
-    #[error("macro {id} has conflicting definitions")]
     ConflictingMacro { id: MacroId },
-    #[error("composed source package is invalid: {0}")]
-    InvalidPackage(#[from] SourcePackageBuildError),
+    InvalidPackage(SourcePackageBuildError),
+}
+
+impl fmt::Display for ComposeError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::MissingDeclaration { id } => {
+                write!(
+                    formatter,
+                    "selected or transitive declaration {id} is missing"
+                )
+            }
+            Self::OpaqueRootIsNotRecord { id } => {
+                write!(
+                    formatter,
+                    "opaque selection root {id} is not a record declaration"
+                )
+            }
+            Self::IncompatibleTarget => {
+                formatter.write_str("source packages have incompatible targets")
+            }
+            Self::IncompatibleSourceInputs { field } => {
+                write!(
+                    formatter,
+                    "source packages have incompatible effective input field {field}"
+                )
+            }
+            Self::ConflictingFile { id } => {
+                write!(formatter, "source file {id} has conflicting definitions")
+            }
+            Self::ConflictingDeclaration { id } => {
+                write!(formatter, "declaration {id} has conflicting definitions")
+            }
+            Self::ConflictingMacro { id } => {
+                write!(formatter, "macro {id} has conflicting definitions")
+            }
+            Self::InvalidPackage(error) => {
+                write!(formatter, "composed source package is invalid: {error}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for ComposeError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::InvalidPackage(error) => Some(error),
+            _ => None,
+        }
+    }
+}
+
+impl From<SourcePackageBuildError> for ComposeError {
+    fn from(source: SourcePackageBuildError) -> Self {
+        Self::InvalidPackage(source)
+    }
 }
 
 impl SourcePackage {

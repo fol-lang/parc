@@ -10,6 +10,7 @@ pub use config::{
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
+use std::fmt;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -19,8 +20,6 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use thiserror::Error;
-
 use crate::contract::*;
 use crate::extract::{extract_contract, ExtractionContext, SizeOfTable};
 
@@ -28,51 +27,120 @@ const GENERATED_PROVENANCE_CODE: &str = "PARC-P0001";
 const RECOVERY_CODE: &str = "PARC-P0002";
 const BUILTIN_VERSION: &str = concat!(env!("CARGO_PKG_NAME"), "-", env!("CARGO_PKG_VERSION"));
 
-#[derive(Debug, Error)]
+#[derive(Debug)]
 pub enum ScanError {
-    #[error("no entry headers were configured")]
     NoEntryHeaders,
-    #[error(transparent)]
-    Configuration(#[from] ScanConfigError),
-    #[error(transparent)]
-    PathMapping(#[from] PathMappingError),
-    #[error("could not read {path}: {source}")]
+    Configuration(ScanConfigError),
+    PathMapping(PathMappingError),
     Read {
         path: String,
-        #[source]
         source: std::io::Error,
     },
-    #[error("preprocessor executable must be an absolute file path: {0}")]
     InvalidExecutable(String),
-    #[error("external target has a sysroot identity but no operational sysroot path")]
     MissingOperationalSysroot,
-    #[error("operational sysroot was supplied for a target with no sysroot identity")]
     UnexpectedOperationalSysroot,
-    #[error("external preprocessor failed: {0}")]
     ExternalPreprocessor(String),
-    #[error("built-in preprocessor failed: {0}")]
     BuiltinPreprocessor(String),
-    #[error("preprocessor output is not UTF-8: {0}")]
     NonUtf8Output(String),
-    #[error("the built-in preprocessor does not support target {0}")]
     UnsupportedBuiltinTarget(String),
-    #[error("source artifact exceeds the contract's 64-bit byte range")]
     SizeOverflow,
-    #[error("path is not valid UTF-8 and cannot be recorded canonically: {0}")]
     NonUtf8Path(String),
-    #[error("captured environment variable {0} is not valid UTF-8")]
     NonUtf8Environment(String),
-    #[error("preprocessor executable content differs from TargetSpec.compiler")]
     CompilerExecutableMismatch,
-    #[error("{code}: {message}")]
     ResourceLimit {
         code: &'static str,
         message: &'static str,
     },
-    #[error("external preprocessing requires safe process-group termination on this host")]
     UnsupportedExternalHost,
-    #[error(transparent)]
-    Contract(#[from] SourcePackageBuildError),
+    Contract(SourcePackageBuildError),
+}
+
+impl fmt::Display for ScanError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoEntryHeaders => formatter.write_str("no entry headers were configured"),
+            Self::Configuration(error) => fmt::Display::fmt(error, formatter),
+            Self::PathMapping(error) => fmt::Display::fmt(error, formatter),
+            Self::Read { path, source } => write!(formatter, "could not read {path}: {source}"),
+            Self::InvalidExecutable(path) => {
+                write!(
+                    formatter,
+                    "preprocessor executable must be an absolute file path: {path}"
+                )
+            }
+            Self::MissingOperationalSysroot => formatter.write_str(
+                "external target has a sysroot identity but no operational sysroot path",
+            ),
+            Self::UnexpectedOperationalSysroot => formatter.write_str(
+                "operational sysroot was supplied for a target with no sysroot identity",
+            ),
+            Self::ExternalPreprocessor(message) => {
+                write!(formatter, "external preprocessor failed: {message}")
+            }
+            Self::BuiltinPreprocessor(message) => {
+                write!(formatter, "built-in preprocessor failed: {message}")
+            }
+            Self::NonUtf8Output(message) => {
+                write!(formatter, "preprocessor output is not UTF-8: {message}")
+            }
+            Self::UnsupportedBuiltinTarget(target) => {
+                write!(
+                    formatter,
+                    "the built-in preprocessor does not support target {target}"
+                )
+            }
+            Self::SizeOverflow => {
+                formatter.write_str("source artifact exceeds the contract's 64-bit byte range")
+            }
+            Self::NonUtf8Path(path) => write!(
+                formatter,
+                "path is not valid UTF-8 and cannot be recorded canonically: {path}"
+            ),
+            Self::NonUtf8Environment(name) => {
+                write!(
+                    formatter,
+                    "captured environment variable {name} is not valid UTF-8"
+                )
+            }
+            Self::CompilerExecutableMismatch => formatter
+                .write_str("preprocessor executable content differs from TargetSpec.compiler"),
+            Self::ResourceLimit { code, message } => write!(formatter, "{code}: {message}"),
+            Self::UnsupportedExternalHost => formatter.write_str(
+                "external preprocessing requires safe process-group termination on this host",
+            ),
+            Self::Contract(error) => fmt::Display::fmt(error, formatter),
+        }
+    }
+}
+
+impl std::error::Error for ScanError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Configuration(error) => std::error::Error::source(error),
+            Self::PathMapping(error) => std::error::Error::source(error),
+            Self::Read { source, .. } => Some(source),
+            Self::Contract(error) => std::error::Error::source(error),
+            _ => None,
+        }
+    }
+}
+
+impl From<ScanConfigError> for ScanError {
+    fn from(source: ScanConfigError) -> Self {
+        Self::Configuration(source)
+    }
+}
+
+impl From<PathMappingError> for ScanError {
+    fn from(source: PathMappingError) -> Self {
+        Self::PathMapping(source)
+    }
+}
+
+impl From<SourcePackageBuildError> for ScanError {
+    fn from(source: SourcePackageBuildError) -> Self {
+        Self::Contract(source)
+    }
 }
 
 struct MaterializedFile {

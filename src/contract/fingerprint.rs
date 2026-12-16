@@ -1,7 +1,6 @@
 use std::{fmt, str::FromStr};
 
 use serde::{de::Error as _, Deserialize, Deserializer, Serialize, Serializer};
-use thiserror::Error;
 
 use super::canonical::CanonicalHasher;
 
@@ -18,13 +17,25 @@ impl Digest32 {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FingerprintParseError {
-    #[error("expected fingerprint prefix '{expected}'")]
     Prefix { expected: &'static str },
-    #[error("fingerprint must contain exactly 64 lowercase hexadecimal digits")]
     Shape,
 }
+
+impl fmt::Display for FingerprintParseError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Prefix { expected } => {
+                write!(formatter, "expected fingerprint prefix '{expected}'")
+            }
+            Self::Shape => formatter
+                .write_str("fingerprint must contain exactly 64 lowercase hexadecimal digits"),
+        }
+    }
+}
+
+impl std::error::Error for FingerprintParseError {}
 
 fn encode_hex(bytes: &[u8; 32]) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";

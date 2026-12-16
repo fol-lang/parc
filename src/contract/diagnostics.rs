@@ -1,13 +1,19 @@
 use std::{fmt, str::FromStr};
 
 use serde::{de::Error as _, Deserialize, Deserializer, Serialize, Serializer};
-use thiserror::Error;
 
 use super::{DeclarationId, SourceRange, TargetFingerprint};
 
-#[derive(Debug, Clone, PartialEq, Eq, Error)]
-#[error("diagnostic code must match PARC-[EWP][0-9][0-9][0-9][0-9]")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InvalidDiagnosticCode;
+
+impl fmt::Display for InvalidDiagnosticCode {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("diagnostic code must match PARC-[EWP][0-9][0-9][0-9][0-9]")
+    }
+}
+
+impl std::error::Error for InvalidDiagnosticCode {}
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct DiagnosticCode(String);

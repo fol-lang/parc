@@ -1,7 +1,6 @@
 use std::{fmt, str::FromStr};
 
 use serde::{de::Error as _, Deserialize, Deserializer, Serialize, Serializer};
-use thiserror::Error;
 use unicode_normalization::UnicodeNormalization;
 
 use super::{
@@ -19,16 +18,42 @@ pub(crate) fn canonical_tokens_bytes(tokens: &[String]) -> Vec<u8> {
 
 pub const ID_ALGORITHM_VERSION: u16 = 1;
 
-#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum IdError {
-    #[error("logical path must be nonempty and relative")]
     InvalidLogicalPath,
-    #[error("identifier name must be nonempty")]
     EmptyName,
-    #[error("parameter child identity requires a semantic ordinal")]
     ParameterRequiresOrdinal,
-    #[error(transparent)]
-    InvalidEncoding(#[from] FingerprintParseError),
+    InvalidEncoding(FingerprintParseError),
+}
+
+impl fmt::Display for IdError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidLogicalPath => {
+                formatter.write_str("logical path must be nonempty and relative")
+            }
+            Self::EmptyName => formatter.write_str("identifier name must be nonempty"),
+            Self::ParameterRequiresOrdinal => {
+                formatter.write_str("parameter child identity requires a semantic ordinal")
+            }
+            Self::InvalidEncoding(error) => fmt::Display::fmt(error, formatter),
+        }
+    }
+}
+
+impl std::error::Error for IdError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::InvalidEncoding(error) => std::error::Error::source(error),
+            _ => None,
+        }
+    }
+}
+
+impl From<FingerprintParseError> for IdError {
+    fn from(source: FingerprintParseError) -> Self {
+        Self::InvalidEncoding(source)
+    }
 }
 
 fn encode_hex(bytes: &[u8; 32]) -> String {

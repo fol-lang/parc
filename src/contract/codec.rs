@@ -1,8 +1,9 @@
 //! Strict schema-v2 transport codec.
 
+use std::fmt;
+
 use serde_json::Error as JsonError;
 use serde_json::Value;
-use thiserror::Error;
 
 use super::{
     validate::{validate_source_package, ValidationLimits},
@@ -49,39 +50,99 @@ impl DecodeLimits {
     }
 }
 
-#[derive(Debug, Error)]
+#[derive(Debug)]
 pub enum DecodeError {
-    #[error("source-package envelope is {actual} bytes; decoder limit is {maximum}")]
-    ByteLimit { actual: usize, maximum: usize },
-    #[error("malformed source-package envelope: {0}")]
-    Envelope(#[source] JsonError),
-    #[error("unexpected artifact kind {found:?}; expected {SOURCE_PACKAGE_KIND:?}")]
-    Kind { found: String },
-    #[error("unsupported schema id {found:?}; expected {SOURCE_PACKAGE_SCHEMA_ID:?}")]
-    SchemaId { found: String },
-    #[error(
-        "unsupported source-package schema version {found}; only version {SOURCE_PACKAGE_SCHEMA_VERSION} is accepted"
-    )]
-    SchemaVersion { found: u32 },
-    #[error("malformed schema-v2 source-package payload: {0}")]
-    Payload(#[source] JsonError),
-    #[error("unknown field {field:?} in strict unit variant at {path}")]
-    UnknownUnitVariantField { path: String, field: String },
-    #[error("payload schema header does not exactly match the envelope header")]
+    ByteLimit {
+        actual: usize,
+        maximum: usize,
+    },
+    Envelope(JsonError),
+    Kind {
+        found: String,
+    },
+    SchemaId {
+        found: String,
+    },
+    SchemaVersion {
+        found: u32,
+    },
+    Payload(JsonError),
+    UnknownUnitVariantField {
+        path: String,
+        field: String,
+    },
     PayloadSchema,
-    #[error("invalid target specification: {0}")]
-    Target(#[source] TargetValidationError),
-    #[error("source fingerprint differs between envelope and payload")]
+    Target(TargetValidationError),
     EnvelopeFingerprint,
-    #[error("source fingerprint mismatch: stored {stored}, recomputed {recomputed}")]
     SourceFingerprint {
         stored: SourceFingerprint,
         recomputed: SourceFingerprint,
     },
-    #[error("source package has {count} contract violation(s)", count = .violations.len())]
-    Contract { violations: Vec<ContractViolation> },
-    #[error("could not canonicalize schema-v2 source package: {0}")]
-    Canonical(#[source] JsonError),
+    Contract {
+        violations: Vec<ContractViolation>,
+    },
+    Canonical(JsonError),
+}
+
+impl fmt::Display for DecodeError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::ByteLimit { actual, maximum } => write!(
+                formatter,
+                "source-package envelope is {actual} bytes; decoder limit is {maximum}"
+            ),
+            Self::Envelope(error) => {
+                write!(formatter, "malformed source-package envelope: {error}")
+            }
+            Self::Kind { found } => write!(
+                formatter,
+                "unexpected artifact kind {found:?}; expected {SOURCE_PACKAGE_KIND:?}"
+            ),
+            Self::SchemaId { found } => write!(
+                formatter,
+                "unsupported schema id {found:?}; expected {SOURCE_PACKAGE_SCHEMA_ID:?}"
+            ),
+            Self::SchemaVersion { found } => write!(
+                formatter,
+                "unsupported source-package schema version {found}; only version {SOURCE_PACKAGE_SCHEMA_VERSION} is accepted"
+            ),
+            Self::Payload(error) => {
+                write!(formatter, "malformed schema-v2 source-package payload: {error}")
+            }
+            Self::UnknownUnitVariantField { path, field } => {
+                write!(formatter, "unknown field {field:?} in strict unit variant at {path}")
+            }
+            Self::PayloadSchema => formatter.write_str(
+                "payload schema header does not exactly match the envelope header",
+            ),
+            Self::Target(error) => write!(formatter, "invalid target specification: {error}"),
+            Self::EnvelopeFingerprint => {
+                formatter.write_str("source fingerprint differs between envelope and payload")
+            }
+            Self::SourceFingerprint { stored, recomputed } => write!(
+                formatter,
+                "source fingerprint mismatch: stored {stored}, recomputed {recomputed}"
+            ),
+            Self::Contract { violations } => write!(
+                formatter,
+                "source package has {count} contract violation(s)",
+                count = violations.len()
+            ),
+            Self::Canonical(error) => {
+                write!(formatter, "could not canonicalize schema-v2 source package: {error}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for DecodeError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Envelope(error) | Self::Payload(error) | Self::Canonical(error) => Some(error),
+            Self::Target(error) => Some(error),
+            _ => None,
+        }
+    }
 }
 
 impl DecodeError {
@@ -93,17 +154,47 @@ impl DecodeError {
     }
 }
 
-#[derive(Debug, Error)]
+#[derive(Debug)]
 pub enum EncodeError {
-    #[error("source package has {count} contract violation(s)", count = .violations.len())]
-    Contract { violations: Vec<ContractViolation> },
-    #[error("source fingerprint mismatch: stored {stored}, recomputed {recomputed}")]
+    Contract {
+        violations: Vec<ContractViolation>,
+    },
     SourceFingerprint {
         stored: SourceFingerprint,
         recomputed: SourceFingerprint,
     },
-    #[error("could not serialize canonical schema-v2 source package: {0}")]
-    Serialization(#[source] JsonError),
+    Serialization(JsonError),
+}
+
+impl fmt::Display for EncodeError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Contract { violations } => write!(
+                formatter,
+                "source package has {count} contract violation(s)",
+                count = violations.len()
+            ),
+            Self::SourceFingerprint { stored, recomputed } => write!(
+                formatter,
+                "source fingerprint mismatch: stored {stored}, recomputed {recomputed}"
+            ),
+            Self::Serialization(error) => {
+                write!(
+                    formatter,
+                    "could not serialize canonical schema-v2 source package: {error}"
+                )
+            }
+        }
+    }
+}
+
+impl std::error::Error for EncodeError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Serialization(error) => Some(error),
+            _ => None,
+        }
+    }
 }
 
 impl EncodeError {
