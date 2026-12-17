@@ -11,6 +11,7 @@
 use std::cmp;
 use std::fmt;
 use std::io;
+use std::mem::MaybeUninit;
 
 /// The number of bytes in a [`Hash`], 32.
 pub const OUT_LEN: usize = 32;
@@ -223,6 +224,56 @@ impl fmt::Debug for Platform {
     }
 }
 
+// Binds `$compress` to the platform's single-block compression and evaluates `$body` in each arm.
+macro_rules! with_compress_in_place {
+    ($platform:expr, $compress:ident => $body:expr) => {
+        match $platform {
+            Platform::Portable => {
+                let $compress = portable::compress_in_place;
+                $body
+            }
+            #[cfg(all(
+                target_arch = "x86_64",
+                target_os = "linux",
+                target_pointer_width = "64"
+            ))]
+            Platform::Sse2 => {
+                let $compress = |cv: &mut CVWords, block: &[u8; BLOCK_LEN], len, ctr, fl| unsafe {
+                    sse2::compress_in_place(cv, block, len, ctr, fl)
+                };
+                $body
+            }
+            #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+            Platform::Sse41 | Platform::Avx2 => {
+                let $compress = |cv: &mut CVWords, block: &[u8; BLOCK_LEN], len, ctr, fl| unsafe {
+                    sse41::compress_in_place(cv, block, len, ctr, fl)
+                };
+                $body
+            }
+            #[cfg(all(
+                target_arch = "x86_64",
+                target_os = "linux",
+                target_pointer_width = "64"
+            ))]
+            Platform::Avx512 => {
+                let $compress = |cv: &mut CVWords, block: &[u8; BLOCK_LEN], len, ctr, fl| unsafe {
+                    avx512::compress_in_place(cv, block, len, ctr, fl)
+                };
+                $body
+            }
+            #[cfg(all(
+                target_arch = "aarch64",
+                target_endian = "little",
+                target_feature = "neon"
+            ))]
+            Platform::Neon => {
+                let $compress = portable::compress_in_place;
+                $body
+            }
+        }
+    };
+}
+
 impl Platform {
     #[inline]
     fn detect() -> Self {
@@ -326,35 +377,7 @@ impl Platform {
         counter: u64,
         flags: u8,
     ) {
-        match self {
-            Platform::Portable => portable::compress_in_place(cv, block, block_len, counter, flags),
-            #[cfg(all(
-                target_arch = "x86_64",
-                target_os = "linux",
-                target_pointer_width = "64"
-            ))]
-            Platform::Sse2 => unsafe {
-                sse2::compress_in_place(cv, block, block_len, counter, flags)
-            },
-            #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-            Platform::Sse41 | Platform::Avx2 => unsafe {
-                sse41::compress_in_place(cv, block, block_len, counter, flags)
-            },
-            #[cfg(all(
-                target_arch = "x86_64",
-                target_os = "linux",
-                target_pointer_width = "64"
-            ))]
-            Platform::Avx512 => unsafe {
-                avx512::compress_in_place(cv, block, block_len, counter, flags)
-            },
-            #[cfg(all(
-                target_arch = "aarch64",
-                target_endian = "little",
-                target_feature = "neon"
-            ))]
-            Platform::Neon => portable::compress_in_place(cv, block, block_len, counter, flags),
-        }
+        with_compress_in_place!(self, f => f(cv, block, block_len, counter, flags))
     }
 
     #[inline]
@@ -13543,6 +13566,7 @@ struct Output {
 }
 
 impl Output {
+    #[inline]
     fn chaining_value(&self) -> CVBytes {
         let mut cv = self.input_chaining_value;
         self.platform.compress_in_place(
@@ -13555,6 +13579,7 @@ impl Output {
         le_bytes_from_words_32(&cv)
     }
 
+    #[inline(always)]
     fn root_hash(&self) -> Hash {
         debug_assert_eq!(self.counter, 0);
         let mut cv = self.input_chaining_value;
@@ -13621,26 +13646,44 @@ impl ChunkState {
     fn update(&mut self, mut input: &[u8]) -> &mut Self {
         if self.buf_len > 0 {
             self.fill_buf(&mut input);
-            if !input.is_empty() {
-                debug_assert_eq!(self.buf_len as usize, BLOCK_LEN);
-                let block_flags = self.flags | self.start_flag();
-                self.platform.compress_in_place(
-                    &mut self.cv,
-                    &self.buf,
-                    BLOCK_LEN as u8,
-                    self.chunk_counter,
-                    block_flags,
-                );
-                self.buf_len = 0;
-                self.buf = [0; BLOCK_LEN];
-                self.blocks_compressed += 1;
+            if input.is_empty() {
+                return self;
             }
+            debug_assert_eq!(self.buf_len as usize, BLOCK_LEN);
+            let block_flags = self.flags | self.start_flag();
+            self.platform.compress_in_place(
+                &mut self.cv,
+                &self.buf,
+                BLOCK_LEN as u8,
+                self.chunk_counter,
+                block_flags,
+            );
+            self.buf_len = 0;
+            self.buf = [0; BLOCK_LEN];
+            self.blocks_compressed += 1;
         }
 
+        if input.len() > BLOCK_LEN {
+            with_compress_in_place!(self.platform, f => self.compress_blocks(&mut input, f));
+        }
+
+        debug_assert_eq!(self.buf_len, 0);
+        self.buf[..input.len()].copy_from_slice(input);
+        self.buf_len = input.len() as u8;
+        debug_assert!(self.count() <= CHUNK_LEN);
+        self
+    }
+
+    #[inline(always)]
+    fn compress_blocks(
+        &mut self,
+        input: &mut &[u8],
+        compress: impl Fn(&mut CVWords, &[u8; BLOCK_LEN], u8, u64, u8),
+    ) {
         while input.len() > BLOCK_LEN {
             debug_assert_eq!(self.buf_len, 0);
             let block_flags = self.flags | self.start_flag();
-            self.platform.compress_in_place(
+            compress(
                 &mut self.cv,
                 input[..BLOCK_LEN].try_into().unwrap(),
                 BLOCK_LEN as u8,
@@ -13648,13 +13691,8 @@ impl ChunkState {
                 block_flags,
             );
             self.blocks_compressed += 1;
-            input = &input[BLOCK_LEN..];
+            *input = &input[BLOCK_LEN..];
         }
-
-        self.fill_buf(&mut input);
-        debug_assert!(input.is_empty());
-        debug_assert!(self.count() <= CHUNK_LEN);
-        self
     }
 
     fn output(&self) -> Output {
@@ -13825,6 +13863,7 @@ fn compress_subtree_to_parent_node(
     cv_array[..2 * OUT_LEN].try_into().unwrap()
 }
 
+#[inline(always)]
 fn hash_all_at_once(input: &[u8], key: &CVWords, flags: u8) -> Output {
     let platform = Platform::detect();
 
@@ -13895,7 +13934,7 @@ fn parent_node_output(
 pub struct Hasher {
     key: CVWords,
     chunk_state: ChunkState,
-    cv_stack: [CVBytes; MAX_DEPTH + 1],
+    cv_stack: [MaybeUninit<CVBytes>; MAX_DEPTH + 1],
     cv_stack_len: u8,
 }
 
@@ -13904,9 +13943,17 @@ impl Hasher {
         Self {
             key: *key,
             chunk_state: ChunkState::new(key, 0, flags, Platform::detect()),
-            cv_stack: [[0; OUT_LEN]; MAX_DEPTH + 1],
+            cv_stack: [MaybeUninit::uninit(); MAX_DEPTH + 1],
             cv_stack_len: 0,
         }
+    }
+
+    // The initialized prefix of the CV stack: entries below `cv_stack_len`.
+    #[inline]
+    fn cv_stack(&self) -> &[CVBytes] {
+        let len = self.cv_stack_len as usize;
+        assert!(len <= self.cv_stack.len());
+        unsafe { std::slice::from_raw_parts(self.cv_stack.as_ptr().cast::<CVBytes>(), len) }
     }
 
     /// Constructs a [`Hasher`] for the default hash function.
@@ -13943,21 +13990,22 @@ impl Hasher {
         let post_merge_stack_len = chunk_counter.count_ones() as usize;
         while self.cv_stack_len as usize > post_merge_stack_len {
             let len = self.cv_stack_len as usize;
+            let stack = self.cv_stack();
             let parent_output = parent_node_output(
-                &self.cv_stack[len - 2],
-                &self.cv_stack[len - 1],
+                &stack[len - 2],
+                &stack[len - 1],
                 &self.key,
                 self.chunk_state.flags,
                 self.chunk_state.platform,
             );
-            self.cv_stack[len - 2] = parent_output.chaining_value();
+            self.cv_stack[len - 2] = MaybeUninit::new(parent_output.chaining_value());
             self.cv_stack_len -= 1;
         }
     }
 
     fn push_cv(&mut self, new_cv: &CVBytes, chunk_counter: u64) {
         self.merge_cv_stack(chunk_counter);
-        self.cv_stack[self.cv_stack_len as usize] = *new_cv;
+        self.cv_stack[self.cv_stack_len as usize] = MaybeUninit::new(*new_cv);
         self.cv_stack_len += 1;
     }
 
@@ -14031,7 +14079,7 @@ impl Hasher {
     }
 
     fn final_output(&self) -> Output {
-        let stack = &self.cv_stack[..self.cv_stack_len as usize];
+        let stack = self.cv_stack();
         if stack.is_empty() {
             return self.chunk_state.output();
         }
