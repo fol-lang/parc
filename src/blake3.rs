@@ -3,6 +3,7 @@
 //! The compression backend is selected at runtime: AVX2 or SSE4.1 on x86 and
 //! x86_64, NEON on little-endian AArch64, and a portable implementation
 //! everywhere else.
+//! Port of the blake3 crate (CC0-1.0 OR Apache-2.0, Copyright Jack O'Connor and Samuel Neves).
 
 #![allow(dead_code)]
 
