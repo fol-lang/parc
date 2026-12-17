@@ -2,8 +2,6 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use serde::{Deserialize, Serialize};
-
 use super::{
     ids::{canonical_tokens_bytes, normalize_identifier, normalize_logical_path},
     ArrayBound, ArrayMinimumBound, BitIntWidth, CType, CTypeKind, CallingConvention,
@@ -15,8 +13,7 @@ use super::{
     SourcePackage, SourceProvenance, SourceRange, TypeQualifiers,
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ContractViolationCode {
     Schema,
     NonCanonicalOrder,
@@ -33,13 +30,38 @@ pub enum ContractViolationCode {
     InvalidTarget,
     LimitExceeded,
 }
+crate::json_enum! {
+    ContractViolationCode {
+        Schema: "schema",
+        NonCanonicalOrder: "non_canonical_order",
+        DuplicateId: "duplicate_id",
+        InvalidFile: "invalid_file",
+        InvalidRange: "invalid_range",
+        InvalidId: "invalid_id",
+        InvalidName: "invalid_name",
+        InvalidReference: "invalid_reference",
+        WrongReferenceKind: "wrong_reference_kind",
+        AliasCycle: "alias_cycle",
+        InvalidType: "invalid_type",
+        InvalidCompleteness: "invalid_completeness",
+        InvalidTarget: "invalid_target",
+        LimitExceeded: "limit_exceeded",
+    }
+}
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ContractViolation {
     pub code: ContractViolationCode,
     pub path: String,
     pub message: String,
+}
+crate::json_struct! {
+    #[deny_unknown_fields]
+    ContractViolation {
+        code: "code",
+        path: "path",
+        message: "message",
+    }
 }
 
 #[derive(Debug, Clone, Copy)]

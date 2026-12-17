@@ -2,8 +2,7 @@
 
 use std::fmt;
 
-use serde_json::Error as JsonError;
-use serde_json::Value;
+use crate::json::{self, Error as JsonError, Value};
 
 use super::{
     validate::{validate_source_package, ValidationLimits},
@@ -227,14 +226,14 @@ pub fn decode_source_package_with_limits(
     // accepted. This prevents a future or unrelated shape from reaching the
     // domain decoder.
     let envelope: RawSourcePackageEnvelope =
-        serde_json::from_slice(bytes).map_err(DecodeError::Envelope)?;
+        json::from_slice(bytes).map_err(DecodeError::Envelope)?;
     validate_envelope_header(&envelope.kind, &envelope.schema)?;
 
     let payload_value: Value =
-        serde_json::from_str(envelope.payload.get()).map_err(DecodeError::Payload)?;
+        json::from_str(envelope.payload.get()).map_err(DecodeError::Payload)?;
     reject_unknown_unit_variant_fields(&payload_value, "payload")?;
     let wire: SourcePackageWire =
-        serde_json::from_str(envelope.payload.get()).map_err(DecodeError::Payload)?;
+        json::from_str(envelope.payload.get()).map_err(DecodeError::Payload)?;
     if wire.schema != envelope.schema {
         return Err(DecodeError::PayloadSchema);
     }
@@ -354,7 +353,7 @@ pub fn encode_source_package(package: &SourcePackage) -> Result<Vec<u8>, EncodeE
         });
     }
 
-    let mut encoded = serde_json::to_vec(&SourcePackageEnvelope {
+    let mut encoded = json::to_vec(&SourcePackageEnvelope {
         kind: SOURCE_PACKAGE_KIND,
         schema: package.schema(),
         fingerprint: package.fingerprint(),

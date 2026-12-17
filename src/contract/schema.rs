@@ -1,14 +1,18 @@
-use serde::{Deserialize, Serialize};
-
 pub const SOURCE_PACKAGE_KIND: &str = "follang.parc.source-package";
 pub const SOURCE_PACKAGE_SCHEMA_ID: &str = "follang.parc.source-package";
 pub const SOURCE_PACKAGE_SCHEMA_VERSION: u32 = 2;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SchemaHeader {
     pub id: String,
     pub version: u32,
+}
+crate::json_struct! {
+    #[deny_unknown_fields]
+    SchemaHeader {
+        id: "id",
+        version: "version",
+    }
 }
 
 impl SchemaHeader {

@@ -36,7 +36,7 @@ pub struct SourcePackageInput {
 #[derive(Debug)]
 pub enum SourcePackageBuildError {
     Contract { violations: Vec<ContractViolation> },
-    Canonical(serde_json::Error),
+    Canonical(crate::json::Error),
 }
 
 impl fmt::Display for SourcePackageBuildError {

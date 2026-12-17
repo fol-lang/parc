@@ -2,7 +2,7 @@
 //!
 //! Contract values are immutable after construction. Serialized packages must
 //! be decoded with [`decode_source_package`]; the domain model deliberately
-//! does not implement `Deserialize`.
+//! does not implement `FromJson`.
 
 mod canonical;
 mod codec;

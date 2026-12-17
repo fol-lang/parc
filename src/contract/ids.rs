@@ -1,6 +1,6 @@
 use std::{fmt, str::FromStr};
 
-use serde::{de::Error as _, Deserialize, Deserializer, Serialize, Serializer};
+use crate::json::{self, FromJson, Reader, ToJson, Writer};
 
 use super::{
     canonical::{push_field, CanonicalHasher},
@@ -122,22 +122,16 @@ macro_rules! id_type {
             }
         }
 
-        impl Serialize for $name {
-            fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
-            where
-                S: Serializer,
-            {
-                serializer.serialize_str(&self.to_string())
+        impl ToJson for $name {
+            fn to_json(&self, out: &mut Writer) {
+                out.write_str(&self.to_string());
             }
         }
 
-        impl<'de> Deserialize<'de> for $name {
-            fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-            where
-                D: Deserializer<'de>,
-            {
-                let value = String::deserialize(deserializer)?;
-                value.parse().map_err(D::Error::custom)
+        impl FromJson for $name {
+            fn from_json(input: &mut Reader<'_>) -> json::Result<Self> {
+                let value = String::from_json(input)?;
+                value.parse().map_err(json::Error::custom)
             }
         }
     };
@@ -150,11 +144,16 @@ id_type!(ChildId, "pchild1_");
 id_type!(MacroId, "pmacro1_");
 id_type!(OccurrenceId, "pocc1_");
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EntityNamespace {
     Ordinary,
     Tag,
+}
+crate::json_enum! {
+    EntityNamespace {
+        Ordinary: "ordinary",
+        Tag: "tag",
+    }
 }
 
 impl EntityNamespace {
@@ -166,25 +165,33 @@ impl EntityNamespace {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(
-    tag = "kind",
-    content = "id",
-    rename_all = "snake_case",
-    deny_unknown_fields
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EntityScope {
     TranslationUnit,
     File(FileId),
     Owner(DeclarationId),
 }
+crate::json_enum! {
+    #[tag = "kind"] #[content = "id"] #[deny_unknown_fields]
+    EntityScope {
+        TranslationUnit: "translation_unit",
+        File: "file" (_),
+        Owner: "owner" (_),
+    }
+}
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChildRole {
     Parameter,
     Field,
     EnumVariant,
+}
+crate::json_enum! {
+    ChildRole {
+        Parameter: "parameter",
+        Field: "field",
+        EnumVariant: "enum_variant",
+    }
 }
 
 impl ChildRole {

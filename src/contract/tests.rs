@@ -1,6 +1,7 @@
 //! Contract golden-vector and adversarial codec tests.
 
-use serde_json::{json, Value};
+use crate::json;
+use crate::json::Value;
 
 use super::{ids::canonical_tokens_bytes, *};
 
@@ -828,15 +829,15 @@ fn codec_round_trip_is_byte_canonical() {
 #[test]
 fn decoder_rejects_missing_zero_and_future_schema_versions() {
     let bytes = encode_source_package(&complete_package()).unwrap();
-    let mut value: Value = serde_json::from_slice(&bytes).unwrap();
+    let mut value: Value = json::from_slice(&bytes).unwrap();
     value["schema"].as_object_mut().unwrap().remove("version");
-    assert!(decode_source_package(&serde_json::to_vec(&value).unwrap()).is_err());
+    assert!(decode_source_package(&json::to_vec(&value).unwrap()).is_err());
 
     for version in [0, 1, 3, u32::MAX] {
-        let mut value: Value = serde_json::from_slice(&bytes).unwrap();
+        let mut value: Value = json::from_slice(&bytes).unwrap();
         value["schema"]["version"] = json!(version);
         assert!(matches!(
-            decode_source_package(&serde_json::to_vec(&value).unwrap()),
+            decode_source_package(&json::to_vec(&value).unwrap()),
             Err(DecodeError::SchemaVersion { found }) if found == version
         ));
     }
@@ -845,7 +846,7 @@ fn decoder_rejects_missing_zero_and_future_schema_versions() {
 #[test]
 fn decoder_rejects_unknown_fields_throughout_nested_wire_shapes() {
     let bytes = encode_source_package(&complete_package()).unwrap();
-    let base: Value = serde_json::from_slice(&bytes).unwrap();
+    let base: Value = json::from_slice(&bytes).unwrap();
     let mut mutations = Vec::new();
 
     let mut envelope = base.clone();
@@ -974,7 +975,7 @@ fn decoder_rejects_unknown_fields_throughout_nested_wire_shapes() {
 
     for (name, mutation) in mutations {
         assert!(
-            decode_source_package(&serde_json::to_vec(&mutation).unwrap()).is_err(),
+            decode_source_package(&json::to_vec(&mutation).unwrap()).is_err(),
             "nested unknown-field mutation was accepted: {name}"
         );
     }
@@ -1316,18 +1317,12 @@ fn full_width_integer_wire_values_are_canonical_decimal_strings() {
     ];
     for value in values {
         let enumeration = EnumValue::Evaluated { value };
-        let encoded = serde_json::to_string(&enumeration).unwrap();
-        assert_eq!(
-            serde_json::from_str::<EnumValue>(&encoded).unwrap(),
-            enumeration
-        );
+        let encoded = json::to_string(&enumeration).unwrap();
+        assert_eq!(json::from_str::<EnumValue>(&encoded).unwrap(), enumeration);
 
         let macro_value = MacroValue::Integer { value };
-        let encoded = serde_json::to_string(&macro_value).unwrap();
-        assert_eq!(
-            serde_json::from_str::<MacroValue>(&encoded).unwrap(),
-            macro_value
-        );
+        let encoded = json::to_string(&macro_value).unwrap();
+        assert_eq!(json::from_str::<MacroValue>(&encoded).unwrap(), macro_value);
     }
 
     assert_eq!(ExactInteger::signed(-1).as_signed(), Some(-1));
@@ -1351,7 +1346,7 @@ fn full_width_integer_wire_values_are_canonical_decimal_strings() {
         let encoded =
             format!(r#"{{"state":"evaluated","value":{{"sign":"signed","value":"{invalid}"}}}}"#);
         assert!(
-            serde_json::from_str::<EnumValue>(&encoded).is_err(),
+            json::from_str::<EnumValue>(&encoded).is_err(),
             "{invalid:?}"
         );
     }
@@ -1366,11 +1361,11 @@ fn full_width_integer_wire_values_are_canonical_decimal_strings() {
         let encoded =
             format!(r#"{{"state":"evaluated","value":{{"sign":"unsigned","value":"{invalid}"}}}}"#);
         assert!(
-            serde_json::from_str::<EnumValue>(&encoded).is_err(),
+            json::from_str::<EnumValue>(&encoded).is_err(),
             "{invalid:?}"
         );
     }
-    assert!(serde_json::from_str::<EnumValue>(
+    assert!(json::from_str::<EnumValue>(
         r#"{"state":"evaluated","value":{"sign":"unsigned","value":7}}"#
     )
     .is_err());
@@ -1537,19 +1532,16 @@ fn array_bound_wire_vectors_preserve_all_source_forms_and_wide_bitint_widths() {
         ),
     ];
     for (bound, expected) in vectors {
-        let encoded = serde_json::to_value(&bound).unwrap();
+        let encoded = json::to_value(&bound).unwrap();
         assert_eq!(encoded, expected);
-        assert_eq!(
-            serde_json::from_value::<ArrayBound>(encoded).unwrap(),
-            bound
-        );
+        assert_eq!(json::from_value::<ArrayBound>(encoded).unwrap(), bound);
     }
 
     let wide = BitIntWidth::Known {
         bits: u64::from(u16::MAX) + 1,
     };
     assert_eq!(
-        serde_json::from_value::<BitIntWidth>(serde_json::to_value(&wide).unwrap()).unwrap(),
+        json::from_value::<BitIntWidth>(json::to_value(&wide).unwrap()).unwrap(),
         wide
     );
 }
@@ -1625,11 +1617,8 @@ fn visibility_states_preserve_source_and_target_provenance() {
         (Visibility::Internal, "\"internal\""),
     ];
     for (visibility, expected) in vectors {
-        assert_eq!(serde_json::to_string(&visibility).unwrap(), expected);
-        assert_eq!(
-            serde_json::from_str::<Visibility>(expected).unwrap(),
-            visibility
-        );
+        assert_eq!(json::to_string(&visibility).unwrap(), expected);
+        assert_eq!(json::from_str::<Visibility>(expected).unwrap(), visibility);
     }
 }
 
@@ -1642,13 +1631,13 @@ fn unsupported_declaration_category_is_closed() {
         UnsupportedDeclarationCategory::UnsupportedExtension,
         UnsupportedDeclarationCategory::InvalidDeclaration,
     ] {
-        let encoded = serde_json::to_string(&category).unwrap();
+        let encoded = json::to_string(&category).unwrap();
         assert_eq!(
-            serde_json::from_str::<UnsupportedDeclarationCategory>(&encoded).unwrap(),
+            json::from_str::<UnsupportedDeclarationCategory>(&encoded).unwrap(),
             category
         );
     }
-    assert!(serde_json::from_str::<UnsupportedDeclarationCategory>("\"free_form\"").is_err());
+    assert!(json::from_str::<UnsupportedDeclarationCategory>("\"free_form\"").is_err());
 }
 
 #[test]
@@ -1885,7 +1874,7 @@ fn id_golden_vectors() -> Value {
         .collect();
     let token_bytes = canonical_tokens_bytes(&prototype_tokens);
     let declaration_names = ["alpha", "beta", "gamma"];
-    let declaration_ids: serde_json::Map<String, Value> = declaration_names
+    let declaration_ids: json::Map<String, Value> = declaration_names
         .iter()
         .map(|name| {
             (
@@ -2082,7 +2071,7 @@ fn preservation_ledger(complete: &SourcePackage, partial: &SourcePackage) -> Val
 
 #[test]
 fn id_golden_vectors_are_packaged_and_frozen() {
-    let frozen: Value = serde_json::from_str(corpus::ID_GOLDEN_VECTORS_JSON).unwrap();
+    let frozen: Value = json::from_str(corpus::ID_GOLDEN_VECTORS_JSON).unwrap();
     assert_eq!(frozen, id_golden_vectors());
 }
 
@@ -2172,7 +2161,7 @@ fn embedded_preservation_corpus_is_checked_and_canonical() {
     }
     let complete = decode_source_package(corpus::COMPLETE_SOURCE_PACKAGE_JSON).unwrap();
     let partial = decode_source_package(corpus::PARTIAL_SOURCE_PACKAGE_JSON).unwrap();
-    let ledger: Value = serde_json::from_str(corpus::PRESERVATION_LEDGER_JSON).unwrap();
+    let ledger: Value = json::from_str(corpus::PRESERVATION_LEDGER_JSON).unwrap();
     assert_eq!(ledger, preservation_ledger(&complete, &partial));
     assert_eq!(ledger["schema"], "follang.h1.preservation-ledger");
     assert_eq!(

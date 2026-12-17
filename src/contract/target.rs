@@ -8,8 +8,6 @@
 
 use std::fmt;
 
-use serde::{Deserialize, Serialize};
-
 use super::fingerprint::{ContentFingerprint, TargetFingerprint};
 use super::types::Signedness;
 
@@ -39,8 +37,7 @@ pub struct TargetSpec {
 ///
 /// The public fields make configuration assembly straightforward without
 /// making the resulting checked [`TargetSpec`] mutable.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TargetSpecParts {
     pub triple: String,
     pub architecture: Architecture,
@@ -58,6 +55,25 @@ pub struct TargetSpecParts {
     /// ABI-affecting arguments in command-line order. Repetition is semantic
     /// and is therefore preserved.
     pub abi_flags: Vec<NormalizedCompilerArg>,
+}
+crate::json_struct! {
+    #[deny_unknown_fields]
+    TargetSpecParts {
+        triple: "triple",
+        architecture: "architecture",
+        vendor: "vendor",
+        operating_system: "operating_system",
+        environment: "environment",
+        object_format: "object_format",
+        endian: "endian",
+        pointer_width: "pointer_width",
+        c_data_model: "c_data_model",
+        language_standard: "language_standard",
+        extension_profile: "extension_profile",
+        compiler: "compiler",
+        sysroot: "sysroot",
+        abi_flags: "abi_flags",
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -233,8 +249,7 @@ impl TargetSpecParts {
 
 /// Architectures intentionally supported by the contract. There is no
 /// catch-all variant: an unrecognized architecture is a construction error.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Architecture {
     X86,
     X86_64,
@@ -251,11 +266,32 @@ pub enum Architecture {
     Wasm32,
     Wasm64,
 }
+crate::json_enum! {
+    Architecture {
+        X86: "x86",
+        X86_64: "x86_64",
+        Arm: "arm",
+        Aarch64: "aarch64",
+        RiscV32: "risc_v32",
+        RiscV64: "risc_v64",
+        PowerPc: "power_pc",
+        PowerPc64: "power_pc64",
+        S390x: "s390x",
+        Mips: "mips",
+        Mips64: "mips64",
+        Sparc64: "sparc64",
+        Wasm32: "wasm32",
+        Wasm64: "wasm64",
+    }
+}
 
 /// Explicit normalized vendor component of a target triple.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(transparent)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Vendor(String);
+crate::json_struct! {
+    #[transparent]
+    Vendor(_)
+}
 
 impl Vendor {
     pub fn try_new(value: impl Into<String>) -> Result<Self, TargetValueError> {
@@ -275,8 +311,7 @@ impl fmt::Display for Vendor {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum OperatingSystem {
     Linux,
     Android,
@@ -292,9 +327,25 @@ pub enum OperatingSystem {
     DragonFly,
     None,
 }
+crate::json_enum! {
+    OperatingSystem {
+        Linux: "linux",
+        Android: "android",
+        Darwin: "darwin",
+        MacOs: "mac_os",
+        Ios: "ios",
+        TvOs: "tv_os",
+        WatchOs: "watch_os",
+        Windows: "windows",
+        FreeBsd: "free_bsd",
+        NetBsd: "net_bsd",
+        OpenBsd: "open_bsd",
+        DragonFly: "dragon_fly",
+        None: "none",
+    }
+}
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Environment {
     None,
     Gnu,
@@ -306,9 +357,21 @@ pub enum Environment {
     Eabihf,
     Simulator,
 }
+crate::json_enum! {
+    Environment {
+        None: "none",
+        Gnu: "gnu",
+        GnuAbi64: "gnu_abi64",
+        Musl: "musl",
+        Msvc: "msvc",
+        Android: "android",
+        Eabi: "eabi",
+        Eabihf: "eabihf",
+        Simulator: "simulator",
+    }
+}
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ObjectFormat {
     Elf,
     MachO,
@@ -316,16 +379,29 @@ pub enum ObjectFormat {
     Wasm,
     Xcoff,
 }
+crate::json_enum! {
+    ObjectFormat {
+        Elf: "elf",
+        MachO: "mach_o",
+        Coff: "coff",
+        Wasm: "wasm",
+        Xcoff: "xcoff",
+    }
+}
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Endian {
     Little,
     Big,
 }
+crate::json_enum! {
+    Endian {
+        Little: "little",
+        Big: "big",
+    }
+}
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum LanguageStandard {
     C89,
     C95,
@@ -334,13 +410,29 @@ pub enum LanguageStandard {
     C17,
     C23,
 }
+crate::json_enum! {
+    LanguageStandard {
+        C89: "c89",
+        C95: "c95",
+        C99: "c99",
+        C11: "c11",
+        C17: "c17",
+        C23: "c23",
+    }
+}
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExtensionProfile {
     pub family: ExtensionFamily,
     /// Canonical set: normalized, sorted, and unique.
     pub enabled: Vec<ExtensionId>,
+}
+crate::json_struct! {
+    #[deny_unknown_fields]
+    ExtensionProfile {
+        family: "family",
+        enabled: "enabled",
+    }
 }
 
 impl ExtensionProfile {
@@ -353,18 +445,28 @@ impl ExtensionProfile {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ExtensionFamily {
     Strict,
     Gnu,
     Clang,
     Msvc,
 }
+crate::json_enum! {
+    ExtensionFamily {
+        Strict: "strict",
+        Gnu: "gnu",
+        Clang: "clang",
+        Msvc: "msvc",
+    }
+}
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(transparent)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ExtensionId(String);
+crate::json_struct! {
+    #[transparent]
+    ExtensionId(_)
+}
 
 impl ExtensionId {
     pub fn try_new(value: impl Into<String>) -> Result<Self, TargetValueError> {
@@ -384,18 +486,24 @@ impl fmt::Display for ExtensionId {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum CompilerFamily {
     Gcc,
     Clang,
     AppleClang,
     Msvc,
 }
+crate::json_enum! {
+    CompilerFamily {
+        Gcc: "gcc",
+        Clang: "clang",
+        AppleClang: "apple_clang",
+        Msvc: "msvc",
+    }
+}
 
 /// Stable identity of the compiler which produced the effective source view.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CompilerIdentity {
     family: CompilerFamily,
     logical_executable: String,
@@ -403,6 +511,17 @@ pub struct CompilerIdentity {
     version_text: ContentFingerprint,
     reported_target: String,
     version: String,
+}
+crate::json_struct! {
+    #[deny_unknown_fields]
+    CompilerIdentity {
+        family: "family",
+        logical_executable: "logical_executable",
+        executable_content: "executable_content",
+        version_text: "version_text",
+        reported_target: "reported_target",
+        version: "version",
+    }
 }
 
 impl CompilerIdentity {
@@ -457,11 +576,17 @@ impl CompilerIdentity {
 }
 
 /// Stable identity of the compiler's effective sysroot.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SysrootIdentity {
     logical_path: String,
     content: ContentFingerprint,
+}
+crate::json_struct! {
+    #[deny_unknown_fields]
+    SysrootIdentity {
+        logical_path: "logical_path",
+        content: "content",
+    }
 }
 
 impl SysrootIdentity {
@@ -487,9 +612,12 @@ impl SysrootIdentity {
 }
 
 /// One normalized ABI-affecting compiler argument.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(transparent)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct NormalizedCompilerArg(String);
+crate::json_struct! {
+    #[transparent]
+    NormalizedCompilerArg(_)
+}
 
 impl NormalizedCompilerArg {
     pub fn try_new(value: impl Into<String>) -> Result<Self, TargetValueError> {
@@ -509,8 +637,7 @@ impl fmt::Display for NormalizedCompilerArg {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CDataModel {
     pub class: CDataModelClass,
     pub char_bit: u16,
@@ -534,9 +661,31 @@ pub struct CDataModel {
     pub size_t_layout: IntegerLayout,
     pub ptrdiff_t_layout: IntegerLayout,
 }
+crate::json_struct! {
+    #[deny_unknown_fields]
+    CDataModel {
+        class: "class",
+        char_bit: "char_bit",
+        char_signedness: "char_signedness",
+        signed_integer_representation: "signed_integer_representation",
+        bool_layout: "bool_layout",
+        char_layout: "char_layout",
+        short_layout: "short_layout",
+        int_layout: "int_layout",
+        long_layout: "long_layout",
+        long_long_layout: "long_long_layout",
+        int128_layout: "int128_layout",
+        pointer_layout: "pointer_layout",
+        float_layout: "float_layout",
+        double_layout: "double_layout",
+        long_double_layout: "long_double_layout",
+        wchar_layout: "wchar_layout",
+        size_t_layout: "size_t_layout",
+        ptrdiff_t_layout: "ptrdiff_t_layout",
+    }
+}
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "class", content = "name", rename_all = "snake_case")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CDataModelClass {
     ILP32,
     LP64,
@@ -544,31 +693,59 @@ pub enum CDataModelClass {
     ILP64,
     Explicit(String),
 }
+crate::json_enum! {
+    #[tag = "class"] #[content = "name"]
+    CDataModelClass {
+        ILP32: "i_l_p32",
+        LP64: "l_p64",
+        LLP64: "l_l_p64",
+        ILP64: "i_l_p64",
+        Explicit: "explicit" (_),
+    }
+}
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ScalarLayout {
     pub storage_bits: u16,
     pub alignment_bits: u16,
 }
+crate::json_struct! {
+    #[deny_unknown_fields]
+    ScalarLayout {
+        storage_bits: "storage_bits",
+        alignment_bits: "alignment_bits",
+    }
+}
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct IntegerLayout {
     pub scalar: ScalarLayout,
     pub signedness: Signedness,
     pub representation: SignedIntegerRepresentation,
 }
+crate::json_struct! {
+    #[deny_unknown_fields]
+    IntegerLayout {
+        scalar: "scalar",
+        signedness: "signedness",
+        representation: "representation",
+    }
+}
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FloatingLayout {
     pub scalar: ScalarLayout,
     pub format: FloatingFormat,
 }
+crate::json_struct! {
+    #[deny_unknown_fields]
+    FloatingLayout {
+        scalar: "scalar",
+        format: "format",
+    }
+}
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "format", rename_all = "snake_case", deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FloatingFormat {
     IeeeBinary32,
     IeeeBinary64,
@@ -584,20 +761,49 @@ pub enum FloatingFormat {
         precision_bits: u16,
     },
 }
+crate::json_enum! {
+    #[tag = "format"] #[deny_unknown_fields]
+    FloatingFormat {
+        IeeeBinary32: "ieee_binary32",
+        IeeeBinary64: "ieee_binary64",
+        IeeeBinary128: "ieee_binary128",
+        X87Extended80: "x87_extended80",
+        IbmDoubleDouble128: "ibm_double_double128",
+        Decimal32: "decimal32",
+        Decimal64: "decimal64",
+        Decimal128: "decimal128",
+        Explicit: "explicit" {
+            name: "name",
+            radix: "radix",
+            precision_bits: "precision_bits",
+        },
+    }
+}
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum CharSignedness {
     Signed,
     Unsigned,
 }
+crate::json_enum! {
+    CharSignedness {
+        Signed: "signed",
+        Unsigned: "unsigned",
+    }
+}
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum SignedIntegerRepresentation {
     TwosComplement,
     OnesComplement,
     SignMagnitude,
+}
+crate::json_enum! {
+    SignedIntegerRepresentation {
+        TwosComplement: "twos_complement",
+        OnesComplement: "ones_complement",
+        SignMagnitude: "sign_magnitude",
+    }
 }
 
 /// Failure while constructing one normalized target value.

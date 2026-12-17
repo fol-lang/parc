@@ -56,7 +56,7 @@ impl Default for Config {
 }
 
 /// C language flavors
-#[derive(Copy, Clone, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Copy, Clone, PartialEq, Debug)]
 pub enum Flavor {
     /// Strict standard C11
     StdC11,
@@ -64,6 +64,13 @@ pub enum Flavor {
     GnuC11,
     /// Standard C11 with Clang extensions
     ClangC11,
+}
+crate::json_enum! {
+    Flavor {
+        StdC11: "StdC11",
+        GnuC11: "GnuC11",
+        ClangC11: "ClangC11",
+    }
 }
 
 /// Result of a successful parse

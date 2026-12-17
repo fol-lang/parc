@@ -1,8 +1,7 @@
 use std::{fmt, str::FromStr};
 
-use serde::{de::Error as _, Deserialize, Deserializer, Serialize, Serializer};
-
 use super::{DeclarationId, SourceRange, TargetFingerprint};
+use crate::json::{self, FromJson, Reader, ToJson, Writer};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InvalidDiagnosticCode;
@@ -52,27 +51,20 @@ impl FromStr for DiagnosticCode {
     }
 }
 
-impl Serialize for DiagnosticCode {
-    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: Serializer,
-    {
-        serializer.serialize_str(self.as_str())
+impl ToJson for DiagnosticCode {
+    fn to_json(&self, out: &mut Writer) {
+        out.write_str(self.as_str());
     }
 }
 
-impl<'de> Deserialize<'de> for DiagnosticCode {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        let value = String::deserialize(deserializer)?;
-        Self::new(value).map_err(D::Error::custom)
+impl FromJson for DiagnosticCode {
+    fn from_json(input: &mut Reader<'_>) -> json::Result<Self> {
+        let value = String::from_json(input)?;
+        Self::new(value).map_err(json::Error::custom)
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum DiagnosticStage {
     Configuration,
     Preprocess,
@@ -81,24 +73,45 @@ pub enum DiagnosticStage {
     Extract,
     Contract,
 }
+crate::json_enum! {
+    DiagnosticStage {
+        Configuration: "configuration",
+        Preprocess: "preprocess",
+        Parse: "parse",
+        Recovery: "recovery",
+        Extract: "extract",
+        Contract: "contract",
+    }
+}
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Severity {
     Note,
     Warning,
     Error,
 }
+crate::json_enum! {
+    Severity {
+        Note: "note",
+        Warning: "warning",
+        Error: "error",
+    }
+}
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct RelatedSource {
     pub message: String,
     pub range: SourceRange,
 }
+crate::json_struct! {
+    #[deny_unknown_fields]
+    RelatedSource {
+        message: "message",
+        range: "range",
+    }
+}
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct SourceDiagnostic {
     pub code: DiagnosticCode,
     pub stage: DiagnosticStage,
@@ -113,17 +126,36 @@ pub struct SourceDiagnostic {
     pub declaration: Option<DeclarationId>,
     pub target: TargetFingerprint,
 }
+crate::json_struct! {
+    #[deny_unknown_fields]
+    SourceDiagnostic {
+        code: "code",
+        stage: "stage",
+        severity: "severity",
+        completeness_impact: "completeness_impact",
+        message: "message",
+        range: "range",
+        related: "related",
+        declaration: "declaration",
+        target: "target",
+    }
+}
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum DiagnosticCompletenessImpact {
     Informational,
     ForcesPartial,
     ForcesRejected,
 }
+crate::json_enum! {
+    DiagnosticCompletenessImpact {
+        Informational: "informational",
+        ForcesPartial: "forces_partial",
+        ForcesRejected: "forces_rejected",
+    }
+}
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "status", rename_all = "snake_case", deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SupportStatus {
     Supported,
     Partial {
@@ -135,6 +167,14 @@ pub enum SupportStatus {
         reason: String,
     },
 }
+crate::json_enum! {
+    #[tag = "status"] #[deny_unknown_fields]
+    SupportStatus {
+        Supported: "supported",
+        Partial: "partial" { code: "code", reason: "reason" },
+        Unsupported: "unsupported" { code: "code", reason: "reason" },
+    }
+}
 
 impl SupportStatus {
     pub fn is_supported(&self) -> bool {
@@ -142,18 +182,32 @@ impl SupportStatus {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "state", rename_all = "snake_case", deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Completeness {
     Complete,
     Partial { reasons: Vec<CompletenessReason> },
     Rejected { reasons: Vec<CompletenessReason> },
 }
+crate::json_enum! {
+    #[tag = "state"] #[deny_unknown_fields]
+    Completeness {
+        Complete: "complete",
+        Partial: "partial" { reasons: "reasons" },
+        Rejected: "rejected" { reasons: "reasons" },
+    }
+}
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct CompletenessReason {
     pub code: DiagnosticCode,
     pub message: String,
     pub range: Option<SourceRange>,
+}
+crate::json_struct! {
+    #[deny_unknown_fields]
+    CompletenessReason {
+        code: "code",
+        message: "message",
+        range: "range",
+    }
 }

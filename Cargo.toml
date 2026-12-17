@@ -25,10 +25,6 @@ categories = [ "parser-implementations" ]
 [lib]
 name = "parc"
 
-[dependencies]
-serde = { version = "1", features = ["derive"] }
-serde_json = { version = "=1.0.145", features = ["raw_value"] }
-
 [features]
 # These switches select repository test harnesses. They are not consumer
 # capabilities; see RELEASE.md for the archive's promised test surface.

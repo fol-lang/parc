@@ -1,23 +1,21 @@
 //! Exact, canonical JSON transport for the full signed and unsigned C integer domain.
 
-use serde::{de::Error as _, Deserialize, Deserializer, Serialize, Serializer};
-
 /// An integer value whose signedness and complete 128-bit magnitude are
 /// preserved by the source contract.
 ///
 /// JSON uses an explicit `sign` tag and a canonical decimal string so values
 /// above `i128::MAX` are never rounded, truncated, or reinterpreted.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(tag = "sign", rename_all = "snake_case", deny_unknown_fields)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ExactInteger {
-    Signed {
-        #[serde(with = "signed_decimal")]
-        value: i128,
-    },
-    Unsigned {
-        #[serde(with = "unsigned_decimal")]
-        value: u128,
-    },
+    Signed { value: i128 },
+    Unsigned { value: u128 },
+}
+crate::json_enum! {
+    #[tag = "sign"] #[deny_unknown_fields]
+    ExactInteger {
+        Signed: "signed" { value: "value" [with = signed_decimal] },
+        Unsigned: "unsigned" { value: "value" [with = unsigned_decimal] },
+    }
 }
 
 impl ExactInteger {
@@ -45,46 +43,36 @@ impl ExactInteger {
 }
 
 mod signed_decimal {
-    use super::*;
+    use super::validate_decimal;
+    use crate::json::{Error, FromJson, Reader, Result, Writer};
 
-    pub(super) fn serialize<S>(value: &i128, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: Serializer,
-    {
-        serializer.serialize_str(&value.to_string())
+    pub(super) fn to_json(value: &i128, out: &mut Writer) {
+        out.write_str(&value.to_string());
     }
 
-    pub(super) fn deserialize<'de, D>(deserializer: D) -> Result<i128, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        let value = String::deserialize(deserializer)?;
+    pub(super) fn from_json(input: &mut Reader<'_>) -> Result<i128> {
+        let value = String::from_json(input)?;
         validate_decimal(&value, true)
             .then_some(())
-            .ok_or_else(|| D::Error::custom("expected canonical decimal i128 string"))?;
-        value.parse().map_err(D::Error::custom)
+            .ok_or_else(|| Error::custom("expected canonical decimal i128 string"))?;
+        value.parse().map_err(Error::custom)
     }
 }
 
 mod unsigned_decimal {
-    use super::*;
+    use super::validate_decimal;
+    use crate::json::{Error, FromJson, Reader, Result, Writer};
 
-    pub(super) fn serialize<S>(value: &u128, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: Serializer,
-    {
-        serializer.serialize_str(&value.to_string())
+    pub(super) fn to_json(value: &u128, out: &mut Writer) {
+        out.write_str(&value.to_string());
     }
 
-    pub(super) fn deserialize<'de, D>(deserializer: D) -> Result<u128, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        let value = String::deserialize(deserializer)?;
+    pub(super) fn from_json(input: &mut Reader<'_>) -> Result<u128> {
+        let value = String::from_json(input)?;
         validate_decimal(&value, false)
             .then_some(())
-            .ok_or_else(|| D::Error::custom("expected canonical decimal u128 string"))?;
-        value.parse().map_err(D::Error::custom)
+            .ok_or_else(|| Error::custom("expected canonical decimal u128 string"))?;
+        value.parse().map_err(Error::custom)
     }
 }
 

@@ -12,7 +12,7 @@ use super::{
 /// A package plus the exact selected transitive declaration closure for which
 /// source completeness and support were proved.
 ///
-/// Fields are private and this type has no serde implementation. It can only
+/// Fields are private and this type has no JSON implementation. It can only
 /// be obtained through [`SourcePackage::into_complete`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CompleteSourcePackage {
