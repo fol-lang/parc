@@ -4,7 +4,7 @@ use crate::json::{self, FromJson, Reader, ToJson, Writer};
 
 use super::{
     canonical::{push_field, CanonicalHasher},
-    fingerprint::{Digest32, FingerprintParseError},
+    fingerprint::{Digest32, FingerprintParseError, PrefixedHex},
 };
 
 pub(crate) fn canonical_tokens_bytes(tokens: &[String]) -> Vec<u8> {
@@ -55,16 +55,6 @@ impl From<FingerprintParseError> for IdError {
     }
 }
 
-fn encode_hex(bytes: &[u8; 32]) -> String {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut result = String::with_capacity(64);
-    for byte in bytes {
-        result.push(HEX[(byte >> 4) as usize] as char);
-        result.push(HEX[(byte & 0x0f) as usize] as char);
-    }
-    result
-}
-
 fn parse_digest(value: &str, prefix: &'static str) -> Result<Digest32, IdError> {
     let Some(hex) = value.strip_prefix(prefix) else {
         return Err(FingerprintParseError::Prefix { expected: prefix }.into());
@@ -110,7 +100,7 @@ macro_rules! id_type {
 
         impl fmt::Display for $name {
             fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-                write!(formatter, "{}{}", $prefix, encode_hex(self.as_bytes()))
+                formatter.write_str(PrefixedHex::new($prefix, self.as_bytes()).as_str())
             }
         }
 
@@ -124,7 +114,7 @@ macro_rules! id_type {
 
         impl ToJson for $name {
             fn to_json(&self, out: &mut Writer) {
-                out.write_str(&self.to_string());
+                out.write_str(PrefixedHex::new($prefix, self.as_bytes()).as_str());
             }
         }
 

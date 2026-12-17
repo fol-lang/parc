@@ -36,14 +36,31 @@ impl fmt::Display for FingerprintParseError {
 
 impl std::error::Error for FingerprintParseError {}
 
-fn encode_hex(bytes: &[u8; 32]) -> String {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut result = String::with_capacity(64);
-    for byte in bytes {
-        result.push(HEX[(byte >> 4) as usize] as char);
-        result.push(HEX[(byte & 0x0f) as usize] as char);
+/// A prefix followed by the lowercase hex of a 32-byte digest, built on the stack.
+pub(crate) struct PrefixedHex {
+    text: [u8; 80],
+    len: usize,
+}
+
+impl PrefixedHex {
+    pub(crate) fn new(prefix: &str, bytes: &[u8; 32]) -> Self {
+        const HEX: &[u8; 16] = b"0123456789abcdef";
+        let mut text = [0_u8; 80];
+        let start = prefix.len();
+        text[..start].copy_from_slice(prefix.as_bytes());
+        for (index, byte) in bytes.iter().enumerate() {
+            text[start + index * 2] = HEX[(byte >> 4) as usize];
+            text[start + index * 2 + 1] = HEX[(byte & 0x0f) as usize];
+        }
+        Self {
+            text,
+            len: start + 64,
+        }
     }
-    result
+
+    pub(crate) fn as_str(&self) -> &str {
+        std::str::from_utf8(&self.text[..self.len]).expect("prefix and hex digits are UTF-8")
+    }
 }
 
 fn decode_prefixed(value: &str, prefix: &'static str) -> Result<Digest32, FingerprintParseError> {
@@ -93,7 +110,7 @@ macro_rules! fingerprint_type {
 
         impl fmt::Display for $name {
             fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-                write!(formatter, "{}{}", $prefix, encode_hex(self.as_bytes()))
+                formatter.write_str(PrefixedHex::new($prefix, self.as_bytes()).as_str())
             }
         }
 
@@ -107,7 +124,7 @@ macro_rules! fingerprint_type {
 
         impl ToJson for $name {
             fn to_json(&self, out: &mut Writer) {
-                out.write_str(&self.to_string());
+                out.write_str(PrefixedHex::new($prefix, self.as_bytes()).as_str());
             }
         }
 
