@@ -309,7 +309,10 @@ fn write_seq<'a, T: ToJson + 'a>(out: &mut Writer, items: impl IntoIterator<Item
 }
 
 /// Array of converted items; gives up unless the first item converts directly.
-fn seq_direct<'a, T: ToJson + 'a>(len: usize, items: impl IntoIterator<Item = &'a T>) -> Option<Value> {
+fn seq_direct<'a, T: ToJson + 'a>(
+    len: usize,
+    items: impl IntoIterator<Item = &'a T>,
+) -> Option<Value> {
     let mut items = items.into_iter();
     let mut out = Vec::new();
     if let Some(first) = items.next() {
@@ -391,12 +394,18 @@ fn write_map<'a, K: ?Sized + ToJsonKey + 'a, V: ?Sized + ToJson + 'a>(
 }
 
 /// Object of converted entries; gives up unless keys and the first value convert directly.
-fn map_direct<'a, K: ToJsonKey + 'a, V: ToJson + 'a>(entries: impl IntoIterator<Item = (&'a K, &'a V)>) -> Option<Value> {
+fn map_direct<'a, K: ToJsonKey + 'a, V: ToJson + 'a>(
+    entries: impl IntoIterator<Item = (&'a K, &'a V)>,
+) -> Option<Value> {
     let mut map = Map::new();
     let mut first = true;
     for (key, value) in entries {
         let key = key.to_key_direct()?;
-        let value = if first { value.to_value_direct()? } else { super::__value_of(value)? };
+        let value = if first {
+            value.to_value_direct()?
+        } else {
+            super::__value_of(value)?
+        };
         first = false;
         map.insert(key, value);
     }
@@ -787,7 +796,12 @@ fn cautious<T>(len: usize) -> usize {
 }
 
 /// Fills `collection` from owned array items.
-fn seq_from_value<T: FromJson, C>(items: Vec<Value>, content: bool, mut collection: C, mut push: impl FnMut(&mut C, T)) -> Result<C> {
+fn seq_from_value<T: FromJson, C>(
+    items: Vec<Value>,
+    content: bool,
+    mut collection: C,
+    mut push: impl FnMut(&mut C, T),
+) -> Result<C> {
     for item in items {
         push(&mut collection, T::from_value_owned(item, content)?);
     }
@@ -808,7 +822,11 @@ fn map_from_value<K: FromJsonKey, V: FromJson, C>(
     Ok(map)
 }
 
-fn read_seq<T: FromJson, C>(input: &mut Reader<'_>, mut push: impl FnMut(&mut C, T), mut collection: C) -> Result<C> {
+fn read_seq<T: FromJson, C>(
+    input: &mut Reader<'_>,
+    mut push: impl FnMut(&mut C, T),
+    mut collection: C,
+) -> Result<C> {
     let mut it = input.begin_seq(&"a sequence")?;
     let res = (|| {
         while input.next_element(&mut it)? {
@@ -889,7 +907,8 @@ impl<T: FromJson + Eq + Hash, S: BuildHasher + Default> FromJson for HashSet<T, 
     fn from_value_owned(value: Value, content: bool) -> Result<Self> {
         match value {
             Value::Array(items) => {
-                let set = HashSet::with_capacity_and_hasher(cautious::<T>(items.len()), S::default());
+                let set =
+                    HashSet::with_capacity_and_hasher(cautious::<T>(items.len()), S::default());
                 seq_from_value(items, content, set, |set: &mut HashSet<T, S>, v| {
                     set.insert(v);
                 })
@@ -946,7 +965,11 @@ impl<T: FromJson, const N: usize> FromJson for [T; N] {
     }
 }
 
-fn read_map<K: FromJsonKey, V: FromJson, C>(input: &mut Reader<'_>, mut insert: impl FnMut(&mut C, K, V), mut map: C) -> Result<C> {
+fn read_map<K: FromJsonKey, V: FromJson, C>(
+    input: &mut Reader<'_>,
+    mut insert: impl FnMut(&mut C, K, V),
+    mut map: C,
+) -> Result<C> {
     let mut it = input.begin_map(&"a map")?;
     let res = (|| {
         while input.has_key(&mut it)? {
@@ -971,13 +994,17 @@ impl<K: FromJsonKey + Ord, V: FromJson> FromJson for BTreeMap<K, V> {
 
     fn from_value_owned(value: Value, content: bool) -> Result<Self> {
         match value {
-            Value::Object(entries) => map_from_value(entries, content, BTreeMap::new(), insert_btree),
+            Value::Object(entries) => {
+                map_from_value(entries, content, BTreeMap::new(), insert_btree)
+            }
             other => text(other, content),
         }
     }
 }
 
-impl<K: FromJsonKey + Eq + Hash, V: FromJson, S: BuildHasher + Default> FromJson for HashMap<K, V, S> {
+impl<K: FromJsonKey + Eq + Hash, V: FromJson, S: BuildHasher + Default> FromJson
+    for HashMap<K, V, S>
+{
     fn from_json(input: &mut Reader<'_>) -> Result<Self> {
         let mut map = read_map(
             input,
@@ -995,7 +1022,10 @@ impl<K: FromJsonKey + Eq + Hash, V: FromJson, S: BuildHasher + Default> FromJson
     fn from_value_owned(value: Value, content: bool) -> Result<Self> {
         match value {
             Value::Object(entries) => {
-                let map = HashMap::with_capacity_and_hasher(cautious::<(K, V)>(entries.len()), S::default());
+                let map = HashMap::with_capacity_and_hasher(
+                    cautious::<(K, V)>(entries.len()),
+                    S::default(),
+                );
                 map_from_value(entries, content, map, |map: &mut HashMap<K, V, S>, k, v| {
                     map.insert(k, v);
                 })

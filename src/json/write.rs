@@ -91,8 +91,11 @@ impl Writer {
 
     #[inline]
     pub fn write_bool(&mut self, value: bool) {
-        self.buf
-            .extend_from_slice(if value { b"true" as &[u8] } else { b"false" });
+        if value {
+            self.buf.extend_from_slice(b"true");
+        } else {
+            self.buf.extend_from_slice(b"false");
+        }
     }
 
     #[inline]
@@ -150,9 +153,7 @@ impl Writer {
     /// Writes a quoted, escaped string.
     #[inline]
     pub fn write_str(&mut self, value: &str) {
-        self.buf.push(b'"');
-        write_escaped(&mut self.buf, value.as_bytes());
-        self.buf.push(b'"');
+        write_quoted(&mut self.buf, value.as_bytes());
     }
 
     /// Writes `value` verbatim; it must already be valid JSON.
@@ -175,9 +176,7 @@ impl Writer {
     #[inline]
     pub fn begin_key(&mut self, state: &mut Compound) {
         if self.pretty {
-            self.buf
-                .extend_from_slice(if state.first { b"\n" as &[u8] } else { b",\n" });
-            self.write_indent();
+            self.pretty_separator(state.first);
         } else if !state.first {
             self.buf.push(b',');
         }
@@ -219,11 +218,7 @@ impl Writer {
     #[inline]
     pub fn end_object(&mut self, _state: Compound) {
         if self.pretty {
-            self.indent -= 1;
-            if self.has_value {
-                self.buf.push(b'\n');
-                self.write_indent();
-            }
+            self.pretty_close();
         }
         self.buf.push(b'}');
     }
@@ -242,9 +237,7 @@ impl Writer {
     #[inline]
     pub fn begin_element(&mut self, state: &mut Compound) {
         if self.pretty {
-            self.buf
-                .extend_from_slice(if state.first { b"\n" as &[u8] } else { b",\n" });
-            self.write_indent();
+            self.pretty_separator(state.first);
         } else if !state.first {
             self.buf.push(b',');
         }
@@ -262,11 +255,7 @@ impl Writer {
     #[inline]
     pub fn end_array(&mut self, _state: Compound) {
         if self.pretty {
-            self.indent -= 1;
-            if self.has_value {
-                self.buf.push(b'\n');
-                self.write_indent();
-            }
+            self.pretty_close();
         }
         self.buf.push(b']');
     }
@@ -278,11 +267,127 @@ impl Writer {
         self.end_object(state);
     }
 
+    /// Writes the key of a member named by a literal; `lit` is `,"key":` and `plain`
+    /// says that `key` needs no escaping.
+    #[doc(hidden)]
+    #[inline(always)]
+    pub fn __key(&mut self, state: &mut Compound, plain: bool, key: &str, lit: &'static str) {
+        if !plain {
+            self.key(state, key);
+        } else if self.pretty {
+            self.begin_key(state);
+            self.pretty_member(lit.as_bytes());
+        } else if state.first {
+            state.first = false;
+            self.buf.extend_from_slice(&lit.as_bytes()[1..]);
+        } else {
+            self.buf.extend_from_slice(lit.as_bytes());
+        }
+    }
+
+    /// Writes a string value given as a literal; `quoted` is `"value"`.
+    #[doc(hidden)]
+    #[inline(always)]
+    pub fn __str(&mut self, plain: bool, value: &str, quoted: &'static str) {
+        if plain {
+            self.buf.extend_from_slice(quoted.as_bytes());
+        } else {
+            self.write_str(value);
+        }
+    }
+
+    /// Opens an object and writes its first key, a literal; `lit` is `{"key":`.
+    #[doc(hidden)]
+    #[inline(always)]
+    pub fn __open(&mut self, plain: bool, key: &str, lit: &'static str) -> Compound {
+        if plain && !self.pretty {
+            self.buf.extend_from_slice(lit.as_bytes());
+            return Compound { first: false };
+        }
+        let mut state = self.begin_object();
+        if plain {
+            self.begin_key(&mut state);
+            self.pretty_member(lit.as_bytes());
+        } else {
+            self.key(&mut state, key);
+        }
+        state
+    }
+
+    /// Opens an object and writes its first member, a literal key with a literal string
+    /// value; `lit` is `{"key":"value"`.
+    #[doc(hidden)]
+    #[inline(always)]
+    pub fn __open_entry(
+        &mut self,
+        plain: bool,
+        key: &str,
+        value: &str,
+        lit: &'static str,
+    ) -> Compound {
+        if plain && !self.pretty {
+            self.buf.extend_from_slice(lit.as_bytes());
+            return Compound { first: false };
+        }
+        let mut state = self.begin_object();
+        if plain {
+            let (head, tail) = lit.as_bytes().split_at(key.len() + 4);
+            self.begin_key(&mut state);
+            self.pretty_member(head);
+            self.buf.extend_from_slice(tail);
+        } else {
+            self.key(&mut state, key);
+            self.write_str(value);
+        }
+        self.end_value();
+        state
+    }
+
+    /// Pretty form of a member opener `X"key":`: writes `"key": `.
+    #[inline(always)]
+    fn pretty_member(&mut self, lit: &[u8]) {
+        self.buf.extend_from_slice(&lit[1..lit.len() - 1]);
+        self.buf.extend_from_slice(b": ");
+    }
+
+    #[inline]
+    fn pretty_separator(&mut self, first: bool) {
+        if !first {
+            self.buf.push(b',');
+        }
+        self.buf.push(b'\n');
+        self.write_indent();
+    }
+
+    #[inline]
+    fn pretty_close(&mut self) {
+        self.indent -= 1;
+        if self.has_value {
+            self.buf.push(b'\n');
+            self.write_indent();
+        }
+    }
+
     fn write_indent(&mut self) {
         for _ in 0..self.indent {
             self.buf.extend_from_slice(b"  ");
         }
     }
+}
+
+/// True when `s` can be written between quotes as is (nothing to escape).
+#[doc(hidden)]
+pub const fn __plain(s: &str) -> bool {
+    let bytes = s.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        let byte = bytes[i];
+        if byte < 0x20 || byte == b'"' || byte == b'\\' {
+            return false;
+        }
+        i += 1;
+    }
+    true
 }
 
 const BB: u8 = b'b';
@@ -295,6 +400,7 @@ const BS: u8 = b'\\';
 const UU: u8 = b'u';
 const __: u8 = 0;
 
+#[rustfmt::skip]
 static ESCAPE: [u8; 256] = [
     UU, UU, UU, UU, UU, UU, UU, UU, BB, TT, NN, UU, FF, RR, UU, UU,
     UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, UU,
@@ -316,38 +422,85 @@ static ESCAPE: [u8; 256] = [
 
 static HEX_DIGITS: [u8; 16] = *b"0123456789abcdef";
 
+const LANES: u64 = 0x0101_0101_0101_0101;
+const HIGH: u64 = 0x8080_8080_8080_8080;
+
+/// High bit of each byte of `x` that needs escaping; the lowest one set is exact.
+#[inline(always)]
+fn escape_mask(x: u64) -> u64 {
+    let quote = x ^ (LANES * b'"' as u64);
+    let slash = x ^ (LANES * b'\\' as u64);
+    let control = x.wrapping_sub(LANES * 0x20) & !x;
+    let quote = quote.wrapping_sub(LANES) & !quote;
+    let slash = slash.wrapping_sub(LANES) & !slash;
+    (control | quote | slash) & HIGH
+}
+
+/// Appends `"`, the escaped string and `"`.
+fn write_quoted(out: &mut Vec<u8>, bytes: &[u8]) {
+    out.push(b'"');
+    write_escaped(out, bytes);
+    out.push(b'"');
+}
+
 /// Appends the escaped contents of a string (without quotes).
-#[inline]
 pub(super) fn write_escaped(out: &mut Vec<u8>, bytes: &[u8]) {
     let mut start = 0;
-    for (i, &byte) in bytes.iter().enumerate() {
-        let escape = ESCAPE[byte as usize];
-        if escape == 0 {
+    let mut i = 0;
+    while let Some(chunk) = bytes.get(i..i + 8) {
+        let mut word = [0u8; 8];
+        word.copy_from_slice(chunk);
+        let mask = escape_mask(u64::from_le_bytes(word));
+        if mask == 0 {
+            i += 8;
             continue;
         }
-        if start < i {
-            out.extend_from_slice(&bytes[start..i]);
-        }
-        match escape {
-            UU => out.extend_from_slice(&[
-                b'\\',
-                b'u',
-                b'0',
-                b'0',
-                HEX_DIGITS[(byte >> 4) as usize],
-                HEX_DIGITS[(byte & 0xF) as usize],
-            ]),
-            other => out.extend_from_slice(&[b'\\', other]),
-        }
-        start = i + 1;
+        i += (mask.trailing_zeros() / 8) as usize;
+        write_escape(out, &bytes[start..i], bytes[i]);
+        i += 1;
+        start = i;
     }
-    if start < bytes.len() {
-        out.extend_from_slice(&bytes[start..]);
+    while i < bytes.len() {
+        let byte = bytes[i];
+        if ESCAPE[byte as usize] != 0 {
+            write_escape(out, &bytes[start..i], byte);
+            start = i + 1;
+        }
+        i += 1;
+    }
+    out.extend_from_slice(&bytes[start..]);
+}
+
+/// Appends the unescaped run before `byte`, then the escape sequence of `byte`.
+#[inline]
+fn write_escape(out: &mut Vec<u8>, run: &[u8], byte: u8) {
+    out.extend_from_slice(run);
+    match ESCAPE[byte as usize] {
+        UU => out.extend_from_slice(&[
+            b'\\',
+            b'u',
+            b'0',
+            b'0',
+            HEX_DIGITS[(byte >> 4) as usize],
+            HEX_DIGITS[(byte & 0xF) as usize],
+        ]),
+        escape => out.extend_from_slice(&[b'\\', escape]),
     }
 }
 
 #[inline]
-pub(super) fn write_u64(out: &mut Vec<u8>, mut n: u64) {
+pub(super) fn write_u64(out: &mut Vec<u8>, n: u64) {
+    if n < 10 {
+        out.push(b'0' + n as u8);
+    } else if n < 100 {
+        let d = n as usize * 2;
+        out.extend_from_slice(&ryu::DIGIT_TABLE[d..d + 2]);
+    } else {
+        write_u64_long(out, n);
+    }
+}
+
+fn write_u64_long(out: &mut Vec<u8>, mut n: u64) {
     let lut = &ryu::DIGIT_TABLE;
     let mut buf = [0u8; 20];
     let mut curr = buf.len();

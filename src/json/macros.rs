@@ -226,9 +226,10 @@ macro_rules! __json_struct {
     (@named [$($o:ident)*] $name:ident [$($g:tt)*] [$($wc:tt)*] [$($field:ident : $json:literal [$($fopt:tt)*]),*]) => {
         $crate::__json_emit! { ser [$($o)*]
             impl<$($g)*> $crate::json::ToJson for $name<$($g)*> where Self: Sized, $($wc)* {
+                #[allow(unused_mut)]
                 fn to_json(&self, out: &mut $crate::json::Writer) {
                     let mut state = out.begin_object();
-                    $crate::json::ToJsonFields::to_json_fields(self, out, &mut state);
+                    $($crate::__json_write_field!(out, &mut state, &self.$field, $json, [$($fopt)*]);)*
                     out.end_object(state);
                 }
 
@@ -241,6 +242,7 @@ macro_rules! __json_struct {
             }
 
             impl<$($g)*> $crate::json::ToJsonFields for $name<$($g)*> where Self: Sized, $($wc)* {
+                #[allow(unused_variables)]
                 fn to_json_fields(&self, out: &mut $crate::json::Writer, state: &mut $crate::json::Compound) {
                     $($crate::__json_write_field!(out, state, &self.$field, $json, [$($fopt)*]);)*
                 }
@@ -807,17 +809,19 @@ macro_rules! __json_zip {
 #[doc(hidden)]
 macro_rules! __json_ser_variant {
     (@external $out:ident, $vname:literal, [$($t:ident)*]) => {
-        $out.write_str($vname)
+        $out.__str($crate::__json_plain!($vname), $vname, concat!("\"", $vname, "\""))
     };
-    (@external $out:ident, $vname:literal, [$t0:ident $($t:ident)*] ( _ $(,)? )) => {
-        $out.variant($vname, $t0)
-    };
+    (@external $out:ident, $vname:literal, [$t0:ident $($t:ident)*] ( _ $(,)? )) => {{
+        let state = $crate::__json_ser_variant!(@open $out, $vname);
+        $crate::json::ToJson::to_json($t0, $out);
+        $out.end_value();
+        $out.end_object(state);
+    }};
     (@external $out:ident, $vname:literal, [$($t:ident)*] ( $($u:tt)* )) => {
         $crate::__json_zip!([__json_ser_variant!(@external_tuple $out, $vname)] [] [$($t)*] $($u)*)
     };
     (@external_tuple $out:ident, $vname:literal [$($t:ident)*]) => {{
-        let mut state = $out.begin_object();
-        $out.key(&mut state, $vname);
+        let state = $crate::__json_ser_variant!(@open $out, $vname);
         let mut items = $out.begin_array();
         $($out.element(&mut items, $t);)*
         $out.end_array(items);
@@ -825,42 +829,49 @@ macro_rules! __json_ser_variant {
         $out.end_object(state);
     }};
     (@external $out:ident, $vname:literal, [$($t:ident)*] { $($field:ident : $json:literal $([$($fopt:tt)*])?),* $(,)? }) => {{
-        let mut state = $out.begin_object();
-        $out.key(&mut state, $vname);
+        let state = $crate::__json_ser_variant!(@open $out, $vname);
+        #[allow(unused_mut)]
         let mut inner = $out.begin_object();
         $($crate::__json_write_field!($out, &mut inner, $field, $json, [$($($fopt)*)?]);)*
         $out.end_object(inner);
         $out.end_value();
         $out.end_object(state);
     }};
+    (@open $out:ident, $vname:literal) => {
+        $out.__open($crate::__json_plain!($vname), $vname, concat!("{\"", $vname, "\":"))
+    };
 
     (@internal $out:ident, $tag:literal, $vname:literal, [$($t:ident)*]) => {{
-        let mut state = $out.begin_object();
-        $out.field(&mut state, $tag, $vname);
+        let state = $crate::__json_ser_variant!(@tagged $out, $tag, $vname);
         $out.end_object(state);
     }};
     (@internal $out:ident, $tag:literal, $vname:literal, [$t0:ident] ( _ $(,)? )) => {{
-        let mut state = $out.begin_object();
-        $out.field(&mut state, $tag, $vname);
+        let mut state = $crate::__json_ser_variant!(@tagged $out, $tag, $vname);
         $crate::json::ToJsonFields::to_json_fields($t0, $out, &mut state);
         $out.end_object(state);
     }};
     (@internal $out:ident, $tag:literal, $vname:literal, [$($t:ident)*] { $($field:ident : $json:literal $([$($fopt:tt)*])?),* $(,)? }) => {{
-        let mut state = $out.begin_object();
-        $out.field(&mut state, $tag, $vname);
+        #[allow(unused_mut)]
+        let mut state = $crate::__json_ser_variant!(@tagged $out, $tag, $vname);
         $($crate::__json_write_field!($out, &mut state, $field, $json, [$($($fopt)*)?]);)*
         $out.end_object(state);
     }};
+    (@tagged $out:ident, $tag:literal, $vname:literal) => {
+        $out.__open_entry(
+            $crate::__json_plain!($tag) && $crate::__json_plain!($vname),
+            $tag,
+            $vname,
+            concat!("{\"", $tag, "\":\"", $vname, "\""),
+        )
+    };
 
     (@adjacent $out:ident, $tag:literal, $content:literal, $vname:literal, [$($t:ident)*]) => {{
-        let mut state = $out.begin_object();
-        $out.field(&mut state, $tag, $vname);
+        let state = $crate::__json_ser_variant!(@tagged $out, $tag, $vname);
         $out.end_object(state);
     }};
     (@adjacent $out:ident, $tag:literal, $content:literal, $vname:literal, [$($t:ident)*] $payload:tt) => {{
-        let mut state = $out.begin_object();
-        $out.field(&mut state, $tag, $vname);
-        $out.key(&mut state, $content);
+        let mut state = $crate::__json_ser_variant!(@tagged $out, $tag, $vname);
+        $out.__key(&mut state, $crate::__json_plain!($content), $content, concat!(",\"", $content, "\":"));
         $crate::__json_ser_variant!(@untagged $out, [$($t)*] $payload);
         $out.end_value();
         $out.end_object(state);
@@ -881,6 +892,7 @@ macro_rules! __json_ser_variant {
         $out.end_array(items);
     }};
     (@untagged $out:ident, [$($t:ident)*] { $($field:ident : $json:literal $([$($fopt:tt)*])?),* $(,)? }) => {{
+        #[allow(unused_mut)]
         let mut inner = $out.begin_object();
         $($crate::__json_write_field!($out, &mut inner, $field, $json, [$($($fopt)*)?]);)*
         $out.end_object(inner);
@@ -892,11 +904,21 @@ macro_rules! __json_ser_variant {
 macro_rules! __json_write_field {
     ($out:ident, $state:expr, $value:expr, $json:literal, [$($fopt:tt)*]) => {
         if !$crate::__json_opt!(@skip $value; $($fopt)*) {
-            $out.key($state, $json);
+            $out.__key($state, $crate::__json_plain!($json), $json, concat!(",\"", $json, "\":"));
             $crate::__json_opt!(@ser $value, $out; $($fopt)*);
             $out.end_value();
         }
     };
+}
+
+/// Whether the string literal needs no escaping, evaluated at compile time.
+#[macro_export]
+#[doc(hidden)]
+macro_rules! __json_plain {
+    ($s:literal) => {{
+        const PLAIN: bool = $crate::json::__plain($s);
+        PLAIN
+    }};
 }
 
 #[macro_export]

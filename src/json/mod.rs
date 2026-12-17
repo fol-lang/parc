@@ -17,6 +17,8 @@ pub use self::error::{ErrorCode, ExpectedInSeq, WithLen};
 pub use self::raw::{to_raw_value, RawValue};
 pub use self::read::{Body, EnumForm, MapIter, Mark, Mode, Reader, SeqIter, StructForm};
 pub use self::value::{Index, Map, Number, Value};
+#[doc(hidden)]
+pub use self::write::__plain;
 pub use self::write::{Compound, Writer};
 
 /// A type that can be written as JSON.
@@ -99,6 +101,7 @@ pub fn to_string_pretty<T: ?Sized + ToJson>(value: &T) -> Result<String> {
     to_vec_pretty(value).map(into_string)
 }
 
+#[allow(unsafe_code)]
 fn into_string(bytes: Vec<u8>) -> String {
     // SAFETY: the writer only appends ASCII and the bytes of `&str` values.
     unsafe { String::from_utf8_unchecked(bytes) }
@@ -147,7 +150,11 @@ pub fn from_value<T: FromJson>(value: Value) -> Result<T> {
 
 /// Reads `value` with `read` from its compact text.
 #[doc(hidden)]
-pub fn __from_value_text<T>(value: Value, content: bool, read: impl FnOnce(&mut Reader<'_>) -> Result<T>) -> Result<T> {
+pub fn __from_value_text<T>(
+    value: Value,
+    content: bool,
+    read: impl FnOnce(&mut Reader<'_>) -> Result<T>,
+) -> Result<T> {
     let mut out = Writer::new();
     value::write_owned(value, &mut out);
     let bytes = out.finish()?;
@@ -156,7 +163,11 @@ pub fn __from_value_text<T>(value: Value, content: bool, read: impl FnOnce(&mut 
 
 /// Reads the map key `key` with `read` from its text.
 #[doc(hidden)]
-pub fn __key_from_text<K>(key: &str, content: bool, read: impl FnOnce(&mut Reader<'_>) -> Result<K>) -> Result<K> {
+pub fn __key_from_text<K>(
+    key: &str,
+    content: bool,
+    read: impl FnOnce(&mut Reader<'_>) -> Result<K>,
+) -> Result<K> {
     let mut out = Writer::new();
     out.write_str(key);
     let bytes = out.finish()?;

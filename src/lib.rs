@@ -30,8 +30,6 @@ pub mod blake3;
 pub mod contract;
 pub mod driver;
 mod extract;
-#[allow(unsafe_code, clippy::should_implement_trait, clippy::deprecated_cfg_attr)]
-#[cfg_attr(rustfmt, rustfmt::skip)]
 pub mod json;
 pub mod loc;
 pub mod parse;

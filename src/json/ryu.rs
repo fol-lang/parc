@@ -162,7 +162,10 @@ struct Decimal64 {
 #[inline]
 fn d2d(ieee_mantissa: u64, ieee_exponent: u32) -> Decimal64 {
     let (e2, m2) = if ieee_exponent == 0 {
-        (1 - DOUBLE_BIAS - DOUBLE_MANTISSA_BITS as i32 - 2, ieee_mantissa)
+        (
+            1 - DOUBLE_BIAS - DOUBLE_MANTISSA_BITS as i32 - 2,
+            ieee_mantissa,
+        )
     } else {
         (
             ieee_exponent as i32 - DOUBLE_BIAS - DOUBLE_MANTISSA_BITS as i32 - 2,
@@ -350,7 +353,10 @@ struct Decimal32 {
 #[inline]
 fn f2d(ieee_mantissa: u32, ieee_exponent: u32) -> Decimal32 {
     let (e2, m2) = if ieee_exponent == 0 {
-        (1 - FLOAT_BIAS - FLOAT_MANTISSA_BITS as i32 - 2, ieee_mantissa)
+        (
+            1 - FLOAT_BIAS - FLOAT_MANTISSA_BITS as i32 - 2,
+            ieee_mantissa,
+        )
     } else {
         (
             ieee_exponent as i32 - FLOAT_BIAS - FLOAT_MANTISSA_BITS as i32 - 2,
